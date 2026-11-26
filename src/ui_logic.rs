@@ -1526,31 +1526,87 @@ where
 /// filling gaps (e.g. if name and name-1 exist but name-2 doesn't, return name-2).
 /// Handles dotfiles and files with/without extensions correctly.
 pub fn collision_suffixed_path(dest_dir: &Path, file_name: &str) -> PathBuf {
-    let target = dest_dir.join(file_name);
-    if !target.exists() {
-        return target;
-    }
-
-    let stem = Path::new(file_name)
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| file_name.to_string());
-    let ext = Path::new(file_name)
-        .extension()
-        .map(|e| e.to_string_lossy().into_owned());
-
-    let mut suffix = 1u32;
+    let mut suffix = 0u32;
     loop {
-        let new_name = if let Some(ref e) = ext {
-            format!("{stem}-{suffix}.{e}")
-        } else {
-            format!("{stem}-{suffix}")
-        };
-        let candidate = dest_dir.join(&new_name);
+        let candidate = collision_candidate(dest_dir, file_name, suffix);
         if !candidate.exists() {
             return candidate;
         }
         suffix += 1;
+    }
+}
+
+/// The `suffix`-th collision candidate for `file_name` in `dest_dir`: the plain
+/// name for 0, then `name-1`, `name-2`, and so on before the extension.
+fn collision_candidate(dest_dir: &Path, file_name: &str, suffix: u32) -> PathBuf {
+    if suffix == 0 {
+        return dest_dir.join(file_name);
+    }
+    let stem = Path::new(file_name)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| file_name.to_string());
+    match Path::new(file_name).extension() {
+        Some(e) => dest_dir.join(format!("{stem}-{suffix}.{}", e.to_string_lossy())),
+        None => dest_dir.join(format!("{stem}-{suffix}")),
+    }
+}
+
+/// Reserve a destination name atomically. Creates an empty placeholder with
+/// `create_new`, which fails when the name exists, and moves to the next
+/// collision suffix until one is free. The caller owns the placeholder, so a
+/// rename onto it never replaces another file.
+fn reserve_destination(dest_dir: &Path, file_name: &str) -> Result<PathBuf, String> {
+    let mut suffix = 0u32;
+    loop {
+        let candidate = collision_candidate(dest_dir, file_name, suffix);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(_) => return Ok(candidate),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => suffix += 1,
+            Err(e) => {
+                return Err(format!(
+                    "Failed to reserve destination {}: {e}",
+                    candidate.display()
+                ))
+            }
+        }
+    }
+}
+
+/// Fill `buf` from `file`, stopping early only at end of file.
+fn read_full(file: &mut std::fs::File, buf: &mut [u8]) -> std::io::Result<usize> {
+    use std::io::Read;
+    let mut total = 0;
+    while total < buf.len() {
+        match file.read(&mut buf[total..]) {
+            Ok(0) => break,
+            Ok(n) => total += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(total)
+}
+
+/// Compare two files byte for byte in 64 KiB chunks.
+fn files_identical(a: &Path, b: &Path) -> std::io::Result<bool> {
+    let mut file_a = std::fs::File::open(a)?;
+    let mut file_b = std::fs::File::open(b)?;
+    let mut buf_a = vec![0u8; 65536];
+    let mut buf_b = vec![0u8; 65536];
+    loop {
+        let len_a = read_full(&mut file_a, &mut buf_a)?;
+        let len_b = read_full(&mut file_b, &mut buf_b)?;
+        if len_a != len_b || buf_a[..len_a] != buf_b[..len_b] {
+            return Ok(false);
+        }
+        if len_a == 0 {
+            return Ok(true);
+        }
     }
 }
 
@@ -1617,66 +1673,94 @@ pub fn plan_loss_proof_move(src: &Path, dest_dir: &Path) -> Result<MovePlan, Str
     })
 }
 
-/// Execute a loss-proof move plan: try a fast same-filesystem atomic rename
-/// first; on failure (e.g. cross-filesystem), fall back to copy → verify byte
-/// length → atomic rename into place → remove source. The source is only
-/// removed after the destination copy is verified to exist with the correct
-/// size. On any failure the source is left intact; at most one orphaned temp
-/// file may remain at `plan.temp_dest`, which is cleaned up on error here.
+/// Execute a loss-proof move plan. The destination name is reserved atomically
+/// first, so a file created after planning is never replaced; the returned path
+/// can then differ from `plan.final_dest`. A fast same-filesystem rename is
+/// tried next. On failure (e.g. cross-filesystem) the fallback is copy → verify
+/// length and every byte → atomic rename into place → remove source. On any
+/// failure the source is left intact and the reservation and temp file are
+/// removed.
 pub fn execute_move_plan(plan: &MovePlan) -> Result<PathBuf, String> {
-    if std::fs::rename(&plan.source, &plan.final_dest).is_ok() {
-        return Ok(plan.final_dest.clone());
+    execute_move_plan_with(plan, false, |src, dest| std::fs::copy(src, dest))
+}
+
+/// `execute_move_plan` with a test seam: `force_copy` skips the fast rename,
+/// and `copier` replaces `std::fs::copy` in the fallback.
+fn execute_move_plan_with(
+    plan: &MovePlan,
+    force_copy: bool,
+    copier: impl Fn(&Path, &Path) -> std::io::Result<u64>,
+) -> Result<PathBuf, String> {
+    let dest_dir = plan
+        .final_dest
+        .parent()
+        .ok_or_else(|| format!("Destination has no folder: {}", plan.final_dest.display()))?;
+    let file_name = plan
+        .source
+        .file_name()
+        .ok_or_else(|| format!("Source has no file name: {}", plan.source.display()))?
+        .to_string_lossy()
+        .into_owned();
+    let reserved = reserve_destination(dest_dir, &file_name)?;
+
+    if !force_copy && std::fs::rename(&plan.source, &reserved).is_ok() {
+        return Ok(reserved);
     }
 
-    let src_len = std::fs::metadata(&plan.source)
-        .map_err(|e| {
-            format!(
-                "Failed to read source metadata {}: {e}",
-                plan.source.display()
-            )
-        })?
-        .len();
-
-    if let Err(e) = std::fs::copy(&plan.source, &plan.temp_dest) {
+    if let Err(e) = copy_verified(&plan.source, &plan.temp_dest, &copier)
+        .and_then(|()| finalize_copy(&plan.temp_dest, &reserved))
+    {
         let _ = std::fs::remove_file(&plan.temp_dest);
-        return Err(format!(
-            "Failed to copy {} to destination: {e}",
-            plan.source.display()
-        ));
-    }
-
-    let copied_len = match std::fs::metadata(&plan.temp_dest) {
-        Ok(m) => m.len(),
-        Err(e) => {
-            let _ = std::fs::remove_file(&plan.temp_dest);
-            return Err(format!("Failed to verify copy at destination: {e}"));
-        }
-    };
-    if copied_len != src_len {
-        let _ = std::fs::remove_file(&plan.temp_dest);
-        return Err(format!(
-            "Move verification failed for {}: copied {copied_len} bytes, expected {src_len}",
-            plan.source.display()
-        ));
-    }
-
-    if let Err(e) = std::fs::rename(&plan.temp_dest, &plan.final_dest) {
-        let _ = std::fs::remove_file(&plan.temp_dest);
-        return Err(format!(
-            "Failed to finalize move to {}: {e}",
-            plan.final_dest.display()
-        ));
+        let _ = std::fs::remove_file(&reserved);
+        return Err(e);
     }
 
     std::fs::remove_file(&plan.source).map_err(|e| {
         format!(
             "Copied to {} but failed to remove source {}: {e} (source retained, no data lost)",
-            plan.final_dest.display(),
+            reserved.display(),
             plan.source.display()
         )
     })?;
 
-    Ok(plan.final_dest.clone())
+    Ok(reserved)
+}
+
+/// Copy `source` to `temp`, then verify the copy's length and every byte.
+fn copy_verified(
+    source: &Path,
+    temp: &Path,
+    copier: &impl Fn(&Path, &Path) -> std::io::Result<u64>,
+) -> Result<(), String> {
+    let src_len = std::fs::metadata(source)
+        .map_err(|e| format!("Failed to read source metadata {}: {e}", source.display()))?
+        .len();
+    copier(source, temp)
+        .map_err(|e| format!("Failed to copy {} to destination: {e}", source.display()))?;
+    let copied_len = std::fs::metadata(temp)
+        .map_err(|e| format!("Failed to verify copy at destination: {e}"))?
+        .len();
+    if copied_len != src_len {
+        return Err(format!(
+            "Move verification failed for {}: copied {copied_len} bytes, expected {src_len}",
+            source.display()
+        ));
+    }
+    match files_identical(source, temp) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(format!(
+            "Move verification failed for {}: the copy differs from the source",
+            source.display()
+        )),
+        Err(e) => Err(format!("Failed to verify copy at destination: {e}")),
+    }
+}
+
+/// Rename the verified temp copy onto the reserved destination name.
+fn finalize_copy(temp: &Path, reserved: &Path) -> Result<(), String> {
+    std::fs::rename(temp, reserved)
+        .map_err(|e| format!("Failed to finalize move to {}: {e}", reserved.display()))?;
+    Ok(())
 }
 
 /// Compute output dimensions for downscaling an image to fit max_edge.
@@ -2656,7 +2740,75 @@ mod tests {
             "temp filename should contain process id"
         );
 
+        // A short copy fails verification: the source stays, nothing is left behind.
+        let result = execute_move_plan_with(&plan, true, |_, dest| {
+            std::fs::write(dest, b"te")?;
+            Ok(2)
+        });
+        assert!(result.unwrap_err().contains("Move verification failed"));
+        assert_eq!(std::fs::read(&src).unwrap(), b"test");
+        assert!(!plan.final_dest.exists());
+        assert!(!plan.temp_dest.exists());
+
         let _ = std::fs::remove_dir_all(&temp_base);
+    }
+
+    #[test]
+    fn loss_proof_move_same_length_corrupt_copy_keeps_source() {
+        let temp_base = test_scratch_dir("rust-feh-move-test-5");
+        let _ = std::fs::remove_dir_all(&temp_base);
+        let dest_dir = temp_base.join("dest");
+        std::fs::create_dir_all(&dest_dir).unwrap();
+        let src = temp_base.join("source.bin");
+        let content = vec![7u8; 200_000];
+        std::fs::write(&src, &content).unwrap();
+
+        let plan = plan_loss_proof_move(&src, &dest_dir).unwrap();
+        let result = execute_move_plan_with(&plan, true, |from, dest| {
+            let mut bytes = std::fs::read(from)?;
+            let last = bytes.len() - 1;
+            bytes[last] ^= 1;
+            std::fs::write(dest, &bytes)?;
+            Ok(bytes.len() as u64)
+        });
+
+        assert!(result.unwrap_err().contains("differs from the source"));
+        assert_eq!(std::fs::read(&src).unwrap(), content);
+        assert!(!plan.final_dest.exists(), "no file at the final name");
+        assert!(!plan.temp_dest.exists(), "no temp file left");
+        assert_eq!(std::fs::read_dir(&dest_dir).unwrap().count(), 0);
+
+        let _ = std::fs::remove_dir_all(&temp_base);
+    }
+
+    #[test]
+    fn loss_proof_move_never_overwrites_destination_created_after_planning() {
+        for force_copy in [false, true] {
+            let temp_base = test_scratch_dir("rust-feh-move-test-6");
+            let _ = std::fs::remove_dir_all(&temp_base);
+            let dest_dir = temp_base.join("dest");
+            std::fs::create_dir_all(&dest_dir).unwrap();
+            let src = temp_base.join("photo.jpg");
+            std::fs::write(&src, b"moved bytes").unwrap();
+
+            let plan = plan_loss_proof_move(&src, &dest_dir).unwrap();
+            // Another writer takes the planned name after planning.
+            std::fs::write(&plan.final_dest, b"other file").unwrap();
+
+            let moved = execute_move_plan_with(&plan, force_copy, |from, dest| {
+                std::fs::copy(from, dest)
+            })
+            .unwrap();
+
+            assert_ne!(moved, plan.final_dest, "force_copy={force_copy}");
+            assert_eq!(moved, dest_dir.join("photo-1.jpg"));
+            assert_eq!(std::fs::read(&plan.final_dest).unwrap(), b"other file");
+            assert_eq!(std::fs::read(&moved).unwrap(), b"moved bytes");
+            assert!(!src.exists());
+            assert!(!plan.temp_dest.exists());
+
+            let _ = std::fs::remove_dir_all(&temp_base);
+        }
     }
 
     #[test]
