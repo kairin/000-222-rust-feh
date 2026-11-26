@@ -2476,8 +2476,8 @@ mod tests {
         let _ = std::fs::remove_file(&path);
 
         let test_prefs = ActionPrefs {
-            version: 1,
             last_destination: Some(PathBuf::from("/tmp/some/dir")),
+            ..ActionPrefs::default()
         };
 
         save_action_prefs_to(&path, &test_prefs).expect("save should succeed");

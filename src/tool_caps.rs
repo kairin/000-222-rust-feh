@@ -227,7 +227,7 @@ impl ToolCapabilities {
                 operation: "Exact duplicate scan (on demand)",
                 handler: Handler::RustFeh,
                 speed: SpeedTier::Medium,
-                note: "Tools → Duplicates; size + chunked byte check (no listing overhead)",
+                note: "Browser toolbar → Scan for exact duplicates (size and byte checks)",
             },
             self.exotic_view_timing(),
         ]

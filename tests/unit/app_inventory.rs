@@ -228,7 +228,10 @@ fn quarantine_dialog_cancel_has_no_side_effects() {
     tx.send(None).unwrap();
     app.poll_file_dialog();
     assert!(app.can_open_file_dialog());
-    assert_eq!(app.duplicates.quarantine_mode, QuarantineMode::DefaultSubfolder);
+    assert_eq!(
+        app.action_prefs.quarantine_mode,
+        QuarantineMode::DefaultSubfolder
+    );
     assert_eq!(app.action_prefs.last_destination, None);
     assert!(!app.action_prefs_file.exists());
 }
@@ -240,6 +243,8 @@ fn quarantine_dialog_selection_updates_mode_and_persists_prefs() {
     let custom_dir = f.0.join("custom-quarantine");
     std::fs::create_dir_all(&custom_dir).unwrap();
     let mut app = app(&f.0, std::slice::from_ref(&source));
+    let ordinary_destination = f.0.join("ordinary-moves");
+    app.action_prefs.last_destination = Some(ordinary_destination.clone());
     let (tx, rx) = mpsc::channel();
     app.pending_dialog = Some(PendingFileDialog {
         target: DialogTarget::QuarantineFolder,
@@ -250,14 +255,36 @@ fn quarantine_dialog_selection_updates_mode_and_persists_prefs() {
     app.poll_file_dialog();
     assert!(app.can_open_file_dialog());
     assert_eq!(
-        app.duplicates.quarantine_mode,
+        app.action_prefs.quarantine_mode,
         QuarantineMode::CustomDir(custom_dir.clone())
     );
-    assert_eq!(app.action_prefs.last_destination, Some(custom_dir.clone()));
+    let saved = rust_feh::ui_logic::load_action_prefs_from(&app.action_prefs_file);
     assert_eq!(
-        rust_feh::ui_logic::load_action_prefs_from(&app.action_prefs_file).last_destination,
-        Some(custom_dir)
+        saved.quarantine_mode,
+        QuarantineMode::CustomDir(custom_dir)
     );
+    assert_eq!(saved.last_destination, Some(ordinary_destination));
+    assert_eq!(app.current_dir.as_deref(), Some(f.0.as_path()));
+    app.set_quarantine_mode(QuarantineMode::DefaultSubfolder);
+    assert_eq!(
+        rust_feh::ui_logic::load_action_prefs_from(&app.action_prefs_file).quarantine_mode,
+        QuarantineMode::DefaultSubfolder
+    );
+}
+
+#[test]
+fn starting_duplicate_scan_opens_the_results_window() {
+    let f = Fixture::new();
+    let source = f.image("a.png");
+    let mut app = app(&f.0, &[source]);
+
+    app.start_duplicate_scan();
+
+    let job = app.duplicates.job.as_ref().unwrap();
+    while let DuplicateScanMsg::Progress { .. } =
+        job.rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap()
+    {}
+    assert!(app.detached.contains_key(&InspectorSection::Duplicates));
 }
 
 #[test]

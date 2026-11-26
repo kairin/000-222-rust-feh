@@ -239,7 +239,6 @@ struct DuplicateUiState {
     groups: Vec<DuplicateGroup>,
     results_revision: Option<u64>,
     duplicates_only: bool,
-    quarantine_mode: QuarantineMode,
     last_checked: Option<usize>,
 }
 
@@ -709,11 +708,10 @@ impl RustFehApp {
     }
 
     fn pick_quarantine_folder(&mut self, ctx: &egui::Context) {
-        let initial_dir = self
-            .action_prefs
-            .last_destination
-            .clone()
-            .or_else(|| self.current_dir.clone());
+        let initial_dir = match &self.action_prefs.quarantine_mode {
+            QuarantineMode::CustomDir(path) => Some(path.clone()),
+            QuarantineMode::DefaultSubfolder => self.current_dir.clone(),
+        };
         self.open_file_dialog(ctx, DialogTarget::QuarantineFolder, initial_dir, false);
     }
 
@@ -773,8 +771,7 @@ impl RustFehApp {
                 self.navigate_to_folder(&chosen);
             }
             DialogTarget::QuarantineFolder => {
-                self.persist_action_destination(&chosen);
-                self.duplicates.quarantine_mode = QuarantineMode::CustomDir(chosen);
+                self.set_quarantine_mode(QuarantineMode::CustomDir(chosen));
             }
             DialogTarget::SaveCopyTo { source } => {
                 self.persist_action_destination(&chosen);
@@ -1175,22 +1172,10 @@ impl RustFehApp {
     }
 
     fn render_duplicates_body(&mut self, ui: &mut egui::Ui) {
-        let can_scan = !self.scanning
-            && self.current_dir.is_some()
-            && !self.images.is_empty()
-            && self.duplicates.job.is_none();
+        if let Some(source) = self.current_dir.as_deref() {
+            ui.label(format!("Scan source: {}", source.display()));
+        }
         ui.horizontal(|ui| {
-            let btn = ui.add_enabled(can_scan, egui::Button::new("Scan for duplicates"));
-            if btn.clicked() {
-                self.start_duplicate_scan();
-            }
-            if !can_scan {
-                if self.scanning {
-                    btn.on_disabled_hover_text("Wait for folder scan to finish");
-                } else if self.current_dir.is_none() || self.images.is_empty() {
-                    btn.on_disabled_hover_text("Load a folder with images first");
-                }
-            }
             if let Some((checked, total)) = self
                 .duplicates
                 .job
@@ -1198,47 +1183,50 @@ impl RustFehApp {
                 .map(|j| (j.checked_files, j.total_files))
             {
                 ui.spinner();
-                ui.label(format!("Scanning {checked} / {total} files…"));
+                if checked < total {
+                    ui.label(format!("Checking file metadata: {checked} / {total}…"));
+                } else {
+                    ui.label("Comparing file contents…");
+                }
                 if ui.button("Cancel").clicked() {
                     self.cancel_duplicate_scan();
                 }
             }
         });
-        self.render_quarantine_controls(ui);
         if self.duplicates.results_revision == Some(self.images_revision) {
+            if !self.active_duplicate_groups().is_empty() {
+                if let Some(cur) = self.current_dir.as_deref() {
+                    let target = resolve_quarantine_dir(cur, &self.action_prefs.quarantine_mode);
+                    ui.label(format!("Move destination: {}", target.display()));
+                }
+            }
             self.render_duplicate_results(ui);
         } else if self.duplicates.job.is_none() {
-            ui.small("Click Scan for duplicates to find byte-identical files.");
+            ui.small("Use Scan for exact duplicates in the main window.");
         }
     }
 
-    fn render_quarantine_controls(&mut self, ui: &mut egui::Ui) {
-        let is_default = matches!(
-            self.duplicates.quarantine_mode,
-            QuarantineMode::DefaultSubfolder
+    fn render_quarantine_settings(&mut self, ui: &mut egui::Ui) {
+        let destination = match &self.action_prefs.quarantine_mode {
+            QuarantineMode::DefaultSubfolder => "duplicates/ in the open folder".to_owned(),
+            QuarantineMode::CustomDir(path) => path.display().to_string(),
+        };
+        ui.label(format!("Move destination: {destination}"));
+        let choose = ui.add_enabled(
+            self.can_open_file_dialog(),
+            egui::Button::new("Choose move destination…"),
         );
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Quarantine:");
-            if ui
-                .selectable_label(is_default, "Default (duplicates/)")
-                .clicked()
-            {
-                self.duplicates.quarantine_mode = QuarantineMode::DefaultSubfolder;
-            }
-            let choose_btn = ui.add_enabled(
-                self.can_open_file_dialog(),
-                egui::Button::new("Choose folder…"),
-            );
-            if choose_btn.clicked() {
-                self.pick_quarantine_folder(ui.ctx());
-            }
-            if let Some(cur) = self.current_dir.as_deref() {
-                let target = resolve_quarantine_dir(cur, &self.duplicates.quarantine_mode);
-                let full = target.display().to_string();
-                ui.weak(full.clone()).on_hover_text(full);
-            }
-        });
-        ui.weak("Moves non-Keep copies safely (never overwrites or deletes files).");
+        if choose.clicked() {
+            self.pick_quarantine_folder(ui.ctx());
+            ui.close_menu();
+        }
+        let reset = ui.add_enabled(
+            matches!(self.action_prefs.quarantine_mode, QuarantineMode::CustomDir(_)),
+            egui::Button::new("Use duplicates/ in the open folder"),
+        );
+        if reset.clicked() {
+            self.set_quarantine_mode(QuarantineMode::DefaultSubfolder);
+        }
     }
 
     fn render_duplicate_results(&mut self, ui: &mut egui::Ui) {
@@ -1250,7 +1238,9 @@ impl RustFehApp {
         };
         let groups = self.active_duplicate_groups();
         if groups.is_empty() {
-            ui.label(format!("No exact duplicates found ({checked} files checked)."));
+            ui.label(format!(
+                "No byte-identical files found ({checked} files checked)."
+            ));
             return;
         }
         ui.label(format!(
@@ -2315,7 +2305,7 @@ impl RustFehApp {
         let Some(cur) = self.current_dir.clone() else {
             return;
         };
-        let dest_dir = resolve_quarantine_dir(&cur, &self.duplicates.quarantine_mode);
+        let dest_dir = resolve_quarantine_dir(&cur, &self.action_prefs.quarantine_mode);
         let Some(group) = self.duplicates.groups.get(group_idx).cloned() else {
             return;
         };
@@ -2358,13 +2348,18 @@ impl RustFehApp {
         }
     }
 
+    fn can_start_duplicate_scan(&self) -> bool {
+        !self.scanning
+            && self.current_dir.is_some()
+            && !self.images.is_empty()
+            && self.duplicates.job.is_none()
+    }
+
     fn start_duplicate_scan(&mut self) {
-        if self.scanning || self.current_dir.is_none() || self.images.is_empty() {
+        if !self.can_start_duplicate_scan() {
             return;
         }
-        if let Some(prev) = self.duplicates.job.take() {
-            prev.cancel.store(true, Ordering::Relaxed);
-        }
+        self.open_tool_window(InspectorSection::Duplicates);
         self.duplicates.generation = self.duplicates.generation.wrapping_add(1);
         let generation = self.duplicates.generation;
         let target_revision = self.images_revision;
@@ -3000,6 +2995,7 @@ impl RustFehApp {
             {
                 self.pick_folder(ui.ctx());
             }
+            self.render_duplicate_scan_button(ui);
             ui.label("Filter:");
             ui.add_enabled_ui(has_folder, |ui| {
                 ui.add(
@@ -3036,6 +3032,22 @@ impl RustFehApp {
                 self.compact_preview_open = true;
             }
         });
+    }
+
+    fn render_duplicate_scan_button(&mut self, ui: &mut egui::Ui) {
+        let button = ui.add_enabled(
+            self.can_start_duplicate_scan(),
+            egui::Button::new("Scan for exact duplicates"),
+        );
+        if button.clicked() {
+            self.start_duplicate_scan();
+        } else if self.scanning {
+            button.on_disabled_hover_text("Wait for folder loading to finish");
+        } else if self.duplicates.job.is_some() {
+            button.on_disabled_hover_text("An exact duplicate scan is in progress");
+        } else {
+            button.on_disabled_hover_text("Open a folder with images first");
+        }
     }
 
     fn render_selection_action_controls(&mut self, ui: &mut egui::Ui) {
@@ -3443,6 +3455,7 @@ impl RustFehApp {
                     ui.close_menu();
                 }
             }
+            ui.menu_button("Quarantine settings", |ui| self.render_quarantine_settings(ui));
             let tools_label = if self.tool_caps.has_missing_required() {
                 "Installed tools — attention needed"
             } else {
@@ -4164,6 +4177,20 @@ impl RustFehApp {
         self.action_prefs.last_destination = Some(dest_dir.to_path_buf());
         if let Err(e) = save_action_prefs_to(&self.action_prefs_file, &self.action_prefs) {
             self.log(format!("Failed to persist action prefs: {e}"));
+        }
+    }
+
+    fn set_quarantine_mode(&mut self, mode: QuarantineMode) {
+        let prefs = ActionPrefs {
+            quarantine_mode: mode,
+            ..self.action_prefs.clone()
+        };
+        match save_action_prefs_to(&self.action_prefs_file, &prefs) {
+            Ok(()) => self.action_prefs = prefs,
+            Err(error) => {
+                self.status = "Could not save the quarantine destination".into();
+                self.log(error);
+            }
         }
     }
 

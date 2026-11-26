@@ -207,13 +207,13 @@ Then you can run `./rust-feh` from the root.
 
 ### Exact duplicate detection
 
-Open `Tools -> Duplicates…` after a folder scan finishes. Click `Scan for duplicates` to run an on-demand exact byte-duplicate scan. This scan uses pure Rust `std` with zero new dependencies. Initial folder browsing stays fast because `rust-feh` reads file bytes only when you start this scan.
+Open a folder, wait for it to finish loading, then click **Scan for exact duplicates** next to **Open folder** in the main window. The scan checks the loaded images for byte-identical files and opens the Duplicates results window. You can reopen the results from **Tools → Duplicates…**. The scan uses Rust’s standard library and runs on demand.
 
 When groups appear, toggle `Duplicates only` in the browser bar to filter the workspace. This toggle works in both Flat list and Folder tree views.
 
 Click a duplicate candidate row to select that image in the right Preview, which shows its pixel dimensions after decode. Click **Open group in feh** to check one group at full resolution in a standalone `feh --filelist` window.
 
-Mark each copy to retain with `Keep`, then click `Move to quarantine` to move the extra copies. You can choose the default `duplicates/` subfolder or another folder. At least one file per group stays marked `Keep`. Quarantine moves are collision-safe and verify copied byte lengths. `rust-feh` never deletes files automatically or in-app.
+Mark each copy to retain with `Keep`, then click `Move to quarantine` to move the extra copies to the displayed destination. The default is `duplicates/` inside the open folder. To save a different destination or restore the default, use **Tools → Quarantine settings**. At least one file per group stays marked `Keep`. Quarantine moves are collision-safe and verify copied byte lengths.
 
 Further work is possible in areas such as thumbnail grid, richer tools, or config, but no specific features are committed.
 
