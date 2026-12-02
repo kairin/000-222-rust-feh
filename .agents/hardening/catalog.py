@@ -539,5 +539,5 @@ board('VERIFY-04', 'Verification infrastructure', 'Requirement and source covera
 
 def manifest(baseline):
     return dict(baseline=baseline, project=str(ROOT),
-                workspace_root='/home/kkk/.cline/kanban-review-workspaces/rust-feh',
+                workspace_root='/home/user/.cline/kanban-review-workspaces/rust-feh',
                 boards=BOARDS)

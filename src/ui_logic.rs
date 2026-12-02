@@ -2232,7 +2232,7 @@ mod tests {
     fn network_mount_path_detects_gvfs_smb() {
         let p = Path::new("/run/user/1000/gvfs/smb-share:server=ds1819.local,share=4tb/AI");
         assert!(is_network_mount_path(p));
-        assert!(!is_network_mount_path(Path::new("/home/kkk/Pictures")));
+        assert!(!is_network_mount_path(Path::new("/home/user/Pictures")));
     }
 
     #[test]
@@ -2246,8 +2246,8 @@ mod tests {
     fn scan_magick_enabled_skips_network_paths() {
         let smb = Path::new("/run/user/1000/gvfs/smb-share:server=ds1819.local,share=4tb/AI");
         assert!(!scan_magick_enabled(true, smb));
-        assert!(scan_magick_enabled(true, Path::new("/home/kkk/Pictures")));
-        assert!(!scan_magick_enabled(false, Path::new("/home/kkk/Pictures")));
+        assert!(scan_magick_enabled(true, Path::new("/home/user/Pictures")));
+        assert!(!scan_magick_enabled(false, Path::new("/home/user/Pictures")));
     }
 
     #[test]

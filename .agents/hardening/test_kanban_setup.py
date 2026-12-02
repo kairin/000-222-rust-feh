@@ -13,7 +13,7 @@ def sample():
     return {
         "baseline": "a" * 40,
         "project": str(repo),
-        "workspace_root": "/home/kkk/.cline/kanban-review-workspaces/rust-feh",
+        "workspace_root": "/home/user/.cline/kanban-review-workspaces/rust-feh",
         "boards": [{
             "id": "SCAN-01", "group": "Discovery", "title": "Native classification",
             "sources": [str(repo / "src/scanner.rs")],
