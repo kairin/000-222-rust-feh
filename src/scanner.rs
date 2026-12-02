@@ -682,7 +682,7 @@ mod tests {
     #[ignore = "manual: times full venice folder when present"]
     fn bench_venice_scan_skips_mp4_quickly() {
         use std::time::Instant;
-        let dir = Path::new("/home/kkk/Desktop/venice");
+        let dir = Path::new("/home/user/Desktop/venice");
         if !dir.is_dir() {
             return;
         }

@@ -28,7 +28,7 @@
 ### Manual handoff
 
 ```fish
-cd /home/kkk/Apps/rust-feh
+cd ~/Apps/rust-feh
 cargo build --release && ./rust-feh
 # V1: load recursive SMB or local multi-subfolder tree → Open in feh → press n across folder boundary
 # V2: during scan, open View menu and resize window

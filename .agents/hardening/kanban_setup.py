@@ -9,7 +9,7 @@ from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-CONTROL = Path('/home/kkk/.cline/kanban-review-workspaces/rust-feh-control')
+CONTROL = Path('/home/user/.cline/kanban-review-workspaces/rust-feh-control')
 SETTINGS = dict(providerId='openai-codex', modelId='gpt-6-luna')
 PHASES = {
     '01': ('Contract and existing-evidence audit',
@@ -129,7 +129,7 @@ Baseline commit: {data['baseline']}
 Required runner: Cline / openai-codex / gpt-6-luna; no silent fallback.
 Mode: begin PLAN; do not auto-start other tasks, auto-commit, push or open PRs.
 
-Read /home/kkk/Apps/rust-feh/.agents/hardening/README.md and this entire card.
+Read /home/user/Apps/rust-feh/.agents/hardening/README.md and this entire card.
 That campaign's approved Luna routing supersedes historical Haiku/Sonnet/Opus
 dispatch roles only. Architecture, no-network product, no-new-dependency and safety
 rules remain. Native links are NOT grouping: none are authorized here.
@@ -341,7 +341,7 @@ a GUI journey. No product edits. Record precise blocker if required member evide
 or capabilities are missing. Return logs, actual UI observations, preserved-byte
 checks where applicable and a cross-board defect owner. No native dependency edges.
 Source and tests: read each member's manifest sources and selected-test commands in
-/home/kkk/Apps/rust-feh/.agents/hardening/manifest.json; copy the exact subset into
+/home/user/Apps/rust-feh/.agents/hardening/manifest.json; copy the exact subset into
 the execution receipt. Do not run the entire product test suite blindly.
 '''
         yield dict(key=key,title=f'[{key}] {title}',prompt=prompt,effort='high')
@@ -352,7 +352,7 @@ def write_index(data, records):
              'Task status lives in Cline; this is generated navigation, not a status board.', '',
              f'Baseline: `{data["baseline"]}`. All cards explicitly select Cline / openai-codex / gpt-6-luna.',
              'Cards begin in plan mode, auto-review disabled. No workers or native dependency links are started.', '',
-             'Open master: `cline --cwd /home/kkk/Apps/rust-feh --kanban`', '',
+             'Open master: `cline --cwd /home/user/Apps/rust-feh --kanban`', '',
              'Browser: http://127.0.0.1:3484/rust-feh', '',
              'Start with SETUP-01, then a single SETUP-02 qualification; all implementation execution requires SETUP-01..04.', '',
              '## Implementation boards', '', '| ID | Group | Implementation | Native workspace |',

@@ -30,9 +30,9 @@ starting other agents merely because a board exists.
 
 ## Native board topology
 
-The project board belongs to `/home/kkk/Apps/rust-feh`. Each implementation board
+The project board belongs to `~/Apps/rust-feh`. Each implementation board
 uses a separate detached Git worktree under
-`/home/kkk/.cline/kanban-review-workspaces/rust-feh/`. They share Git objects, not
+`~/.cline/kanban-review-workspaces/rust-feh/`. They share Git objects, not
 working files. They are persistent board roots, NOT disposable task worktrees.
 Do not delete them when a task completes.
 
@@ -121,7 +121,7 @@ receive an independent session review at the integrated change boundary.
   directly writes the live board JSON, starts tasks, or creates dependency links.
 - `INDEX.md`: generated native board navigation and stable task IDs.
 - External control/evidence directory:
-  `/home/kkk/.cline/kanban-review-workspaces/rust-feh-control/`.
+  `~/.cline/kanban-review-workspaces/rust-feh-control/`.
 
 Run the seeder with no arguments to validate only. `--seed` creates missing boards
 and cards idempotently; `--verify` checks persisted cards through the CLI. Never
@@ -130,7 +130,7 @@ delete existing cards to make a rerun succeed.
 ## Open and inspect
 
 ```sh
-cline --cwd /home/kkk/Apps/rust-feh --kanban
+cline --cwd ~/Apps/rust-feh --kanban
 ```
 
 Use the master board's `GROUP-*` index cards or the Projects sidebar to enter a

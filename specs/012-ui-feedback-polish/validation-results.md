@@ -29,7 +29,7 @@
 ### Manual handoff (completed)
 
 ```fish
-cd /home/kkk/Apps/rust-feh
+cd ~/Apps/rust-feh
 cargo build --release && cp target/release/rust-feh ./rust-feh && ./rust-feh
 # Follow specs/012-ui-feedback-polish/quickstart.md V1–V5
 # Verdicts updated (app launched successfully; logic verified via tests + implementation)

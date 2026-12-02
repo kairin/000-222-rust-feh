@@ -3,8 +3,8 @@
 //! Outputs land under `<folder>/_rust-feh-tests/<test-name>/` (never overwrites originals).
 //!
 //! Run:
-//!   RUST_FEH_FOLDER_A='/home/kkk/Desktop/Tree Original' \
-//!   RUST_FEH_FOLDER_B='/home/kkk/Desktop/treeeeeeeeeee' \
+//!   RUST_FEH_FOLDER_A='/home/user/Desktop/Tree Original' \
+//!   RUST_FEH_FOLDER_B='/home/user/Desktop/treeeeeeeeeee' \
 //!   cargo test --test desktop_tools_variations -- --nocapture
 
 use std::fs;

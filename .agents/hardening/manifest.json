@@ -1,16 +1,16 @@
 {
   "baseline": "6c1823abe2f3835f7d74f630357e6610e9a3ac4b",
-  "project": "/home/kkk/Apps/rust-feh",
-  "workspace_root": "/home/kkk/.cline/kanban-review-workspaces/rust-feh",
+  "project": "/home/user/Apps/rust-feh",
+  "workspace_root": "/home/user/.cline/kanban-review-workspaces/rust-feh",
   "boards": [
     {
       "id": "BOOT-01",
       "group": "Startup and lifecycle",
       "title": "Startup detection and GUI failure recovery",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/tool_caps.rs",
-        "/home/kkk/Apps/rust-feh/specs/006-window-viewer-stability/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/tool_caps.rs",
+        "/home/user/Apps/rust-feh/specs/006-window-viewer-stability/spec.md"
       ],
       "symbols": [
         "try_run_gui",
@@ -51,9 +51,9 @@
       "group": "Startup and lifecycle",
       "title": "Startup folder and first-frame behavior",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md",
-        "/home/kkk/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md",
+        "/home/user/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
       ],
       "symbols": [
         "maybe_load_start_folder",
@@ -92,9 +92,9 @@
       "group": "Startup and lifecycle",
       "title": "Shutdown and owned resource lifetime",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "drop",
@@ -137,11 +137,11 @@
       "group": "Preferences and persistence",
       "title": "Window size, lock and persistence",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/006-window-viewer-stability/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/tests/unit/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/006-window-viewer-stability/spec.md"
       ],
       "symbols": [
         "load_window_prefs",
@@ -185,11 +185,11 @@
       "group": "Preferences and persistence",
       "title": "Launch-entry persistence and identity",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/014-multi-feh-clipboard/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/tests/unit/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/014-multi-feh-clipboard/spec.md"
       ],
       "symbols": [
         "save_launch_list",
@@ -230,11 +230,11 @@
       "group": "Preferences and persistence",
       "title": "Action destinations and safe configuration writes",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/tests/unit/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
       ],
       "symbols": [
         "save_action_prefs_to",
@@ -276,10 +276,10 @@
       "group": "Discovery",
       "title": "Native classification without pixel decoding",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/scanner.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/tests/feature_001_validation.rs",
-        "/home/kkk/Apps/rust-feh/specs/005-image-list-presentation/spec.md"
+        "/home/user/Apps/rust-feh/src/scanner.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/tests/feature_001_validation.rs",
+        "/home/user/Apps/rust-feh/specs/005-image-list-presentation/spec.md"
       ],
       "symbols": [
         "is_native_image",
@@ -319,9 +319,9 @@
       "group": "Discovery",
       "title": "Traversal, recursion and filesystem boundaries",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/scanner.rs",
-        "/home/kkk/Apps/rust-feh/tests/feature_001_validation.rs",
-        "/home/kkk/Apps/rust-feh/specs/011-browsing-experience-round/spec.md"
+        "/home/user/Apps/rust-feh/src/scanner.rs",
+        "/home/user/Apps/rust-feh/tests/feature_001_validation.rs",
+        "/home/user/Apps/rust-feh/specs/011-browsing-experience-round/spec.md"
       ],
       "symbols": [
         "walk_scan_files",
@@ -363,9 +363,9 @@
       "group": "Discovery",
       "title": "Warning classification and bounded summaries",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/scanner.rs",
-        "/home/kkk/Apps/rust-feh/tests/feature_001_validation.rs",
-        "/home/kkk/Apps/rust-feh/specs/011-browsing-experience-round/spec.md"
+        "/home/user/Apps/rust-feh/src/scanner.rs",
+        "/home/user/Apps/rust-feh/tests/feature_001_validation.rs",
+        "/home/user/Apps/rust-feh/specs/011-browsing-experience-round/spec.md"
       ],
       "symbols": [
         "format_walk_warning",
@@ -407,9 +407,9 @@
       "group": "Discovery",
       "title": "External format probing, budget and cancellation",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/scanner.rs",
-        "/home/kkk/Apps/rust-feh/src/tool_caps.rs",
-        "/home/kkk/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
+        "/home/user/Apps/rust-feh/src/scanner.rs",
+        "/home/user/Apps/rust-feh/src/tool_caps.rs",
+        "/home/user/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
       ],
       "symbols": [
         "try_magick_probe",
@@ -452,10 +452,10 @@
       "group": "Discovery",
       "title": "Network-path policy and expensive metadata",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/scanner.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/specs/012-ui-feedback-polish/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/scanner.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/specs/012-ui-feedback-polish/spec.md"
       ],
       "symbols": [
         "is_network_mount_path",
@@ -498,10 +498,10 @@
       "group": "Scan lifecycle",
       "title": "Superseded worker cancellation",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/scanner.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/scanner.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
       ],
       "symbols": [
         "scan_directory",
@@ -543,9 +543,9 @@
       "group": "Scan lifecycle",
       "title": "Partial/completion ordering and generation rejection",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/specs/011-browsing-experience-round/spec.md",
-        "/home/kkk/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/specs/011-browsing-experience-round/spec.md",
+        "/home/user/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
       ],
       "symbols": [
         "apply_scan_partial",
@@ -587,10 +587,10 @@
       "group": "Scan lifecycle",
       "title": "Converted merge and live inventory preservation",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
       ],
       "symbols": [
         "merge_converted_statuses",
@@ -633,8 +633,8 @@
       "group": "Folder navigation",
       "title": "Unified picker, Up and breadcrumb navigation",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
       ],
       "symbols": [
         "navigate_to_folder",
@@ -675,10 +675,10 @@
       "group": "Folder navigation",
       "title": "Asynchronous subfolder discovery",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/tests/unit/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
       ],
       "symbols": [
         "list_subfolders",
@@ -720,9 +720,9 @@
       "group": "Folder navigation",
       "title": "Rescan selection and recursive-mode transitions",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md",
-        "/home/kkk/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md",
+        "/home/user/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
       ],
       "symbols": [
         "scan_directory",
@@ -764,10 +764,10 @@
       "group": "List data and interaction",
       "title": "Path-aware search filtering",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/tests/feature_001_validation.rs",
-        "/home/kkk/Apps/rust-feh/specs/005-image-list-presentation/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/tests/feature_001_validation.rs",
+        "/home/user/Apps/rust-feh/specs/005-image-list-presentation/spec.md"
       ],
       "symbols": [
         "entry_matches_search",
@@ -809,10 +809,10 @@
       "group": "List data and interaction",
       "title": "Sort order and viewer-filelist parity",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/tests/feature_005_list.rs",
-        "/home/kkk/Apps/rust-feh/specs/005-image-list-presentation/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/tests/feature_005_list.rs",
+        "/home/user/Apps/rust-feh/specs/005-image-list-presentation/spec.md"
       ],
       "symbols": [
         "sort_key",
@@ -855,9 +855,9 @@
       "group": "List data and interaction",
       "title": "Memoization and mutation invalidation",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
       ],
       "symbols": [
         "compute_list_indices",
@@ -900,11 +900,11 @@
       "group": "List data and interaction",
       "title": "Tree building, expansion and inventory counts",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/tests/feature_005_list.rs",
-        "/home/kkk/Apps/rust-feh/specs/005-image-list-presentation/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/tests/feature_005_list.rs",
+        "/home/user/Apps/rust-feh/specs/005-image-list-presentation/spec.md"
       ],
       "symbols": [
         "build_folder_tree",
@@ -947,9 +947,9 @@
       "group": "List data and interaction",
       "title": "Selection, scrolling and row targeting",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/specs/001-persistent-ui-virtual-browsing/spec.md",
-        "/home/kkk/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/specs/001-persistent-ui-virtual-browsing/spec.md",
+        "/home/user/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
       ],
       "symbols": [
         "sync_selection_to_filter",
@@ -994,9 +994,9 @@
       "group": "List data and interaction",
       "title": "Flat/tree virtualization and long-row layout",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
       ],
       "symbols": [
         "render_flat_image_list",
@@ -1040,9 +1040,9 @@
       "group": "Inspector",
       "title": "Inspector width and four-zone height budget",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/018-inspector-ux-rework/plan.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/018-inspector-ux-rework/plan.md"
       ],
       "symbols": [
         "inspector_width",
@@ -1086,10 +1086,10 @@
       "group": "Inspector",
       "title": "Drawer auto-expand state machine",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/tests/unit/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
       ],
       "symbols": [
         "AutoExpandState",
@@ -1131,10 +1131,10 @@
       "group": "Inspector",
       "title": "Section detach and reattach lifecycle",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
       ],
       "symbols": [
         "render_detached_inspector_windows",
@@ -1177,10 +1177,10 @@
       "group": "Inspector",
       "title": "Pinned image context and safe action scope",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/tests/unit/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
       ],
       "symbols": [
         "panel_context",
@@ -1223,11 +1223,11 @@
       "group": "Selected-image stage",
       "title": "Decode, dimension bounds and aspect correctness",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
+        "/home/user/Apps/rust-feh/src/image_proc.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/tests/unit/image_proc.rs",
+        "/home/user/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
       ],
       "symbols": [
         "decode_stage_rgba",
@@ -1269,9 +1269,9 @@
       "group": "Selected-image stage",
       "title": "Decode supersession and texture lifecycle",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
       ],
       "symbols": [
         "kick_stage_decode_if_selection_changed",
@@ -1313,9 +1313,9 @@
       "group": "Selected-image stage",
       "title": "Stage empty/error state and action gating",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
       ],
       "symbols": [
         "render_stage_pane",
@@ -1358,11 +1358,11 @@
       "group": "Viewer integration",
       "title": "Filelist, spawn arguments and isolated profile",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/feature_016_roundtrip.rs",
-        "/home/kkk/Apps/rust-feh/specs/011-browsing-experience-round/spec.md",
-        "/home/kkk/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/tests/integration/feature_016_roundtrip.rs",
+        "/home/user/Apps/rust-feh/specs/011-browsing-experience-round/spec.md",
+        "/home/user/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
       ],
       "symbols": [
         "viewer_spawn_command",
@@ -1407,11 +1407,11 @@
       "group": "Viewer integration",
       "title": "Launch entries, folders and multiple viewers",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/feature_014_folders.rs",
-        "/home/kkk/Apps/rust-feh/specs/014-multi-feh-clipboard/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/tests/unit/ui_logic.rs",
+        "/home/user/Apps/rust-feh/tests/integration/feature_014_folders.rs",
+        "/home/user/Apps/rust-feh/specs/014-multi-feh-clipboard/spec.md"
       ],
       "symbols": [
         "build_entry_filelist",
@@ -1456,9 +1456,9 @@
       "group": "Viewer integration",
       "title": "Handoff validation and deleted-image fallback",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/feature_016_roundtrip.rs",
-        "/home/kkk/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/tests/integration/feature_016_roundtrip.rs",
+        "/home/user/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
       ],
       "symbols": [
         "validate_handoff",
@@ -1503,9 +1503,9 @@
       "group": "Viewer integration",
       "title": "Return selection, cross-folder landing and exit order",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md",
-        "/home/kkk/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md",
+        "/home/user/Apps/rust-feh/specs/017-lazy-folder-scanning/spec.md"
       ],
       "symbols": [
         "poll_round_trip_viewers",
@@ -1551,10 +1551,10 @@
       "group": "Viewer integration",
       "title": "Viewer child ownership and handoff cleanup",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/feature_016_roundtrip.rs",
-        "/home/kkk/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/tests/integration/feature_016_roundtrip.rs",
+        "/home/user/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
       ],
       "symbols": [
         "spawn_round_trip_viewer",
@@ -1600,10 +1600,10 @@
       "group": "File actions and clipboard",
       "title": "Save-copy destination and collision safety",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/feature_016_actions.rs",
-        "/home/kkk/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/tests/integration/feature_016_actions.rs",
+        "/home/user/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
       ],
       "symbols": [
         "save_copy_to",
@@ -1647,10 +1647,10 @@
       "group": "File actions and clipboard",
       "title": "Loss-proof moves and post-move selection",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/feature_016_actions.rs",
-        "/home/kkk/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/tests/integration/feature_016_actions.rs",
+        "/home/user/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md"
       ],
       "symbols": [
         "plan_loss_proof_move",
@@ -1697,11 +1697,11 @@
       "group": "File actions and clipboard",
       "title": "Output policies, backups and write boundaries",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/image_proc.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/tests/unit/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "compute_output_path",
@@ -1746,10 +1746,10 @@
       "group": "File actions and clipboard",
       "title": "Context-menu action dispatch and outcomes",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md",
-        "/home/kkk/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/016-feh-viewer-actions/spec.md",
+        "/home/user/Apps/rust-feh/specs/018-inspector-ux-rework/spec.md"
       ],
       "symbols": [
         "render_image_context_menu",
@@ -1793,10 +1793,10 @@
       "group": "File actions and clipboard",
       "title": "Copy path, pixels and clipboard availability",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/clipboard_copy.rs",
-        "/home/kkk/Apps/rust-feh/specs/014-multi-feh-clipboard/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/tests/integration/clipboard_copy.rs",
+        "/home/user/Apps/rust-feh/specs/014-multi-feh-clipboard/spec.md"
       ],
       "symbols": [
         "copy_image_to_clipboard",
@@ -1839,11 +1839,11 @@
       "group": "Image transformations",
       "title": "Resize dimensions, fit and filter semantics",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/image_proc.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/tests/unit/image_proc.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "process_image",
@@ -1887,12 +1887,12 @@
       "group": "Image transformations",
       "title": "Crop parsing, clamping and preview parity",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/image_proc.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/tests/unit/image_proc.rs",
+        "/home/user/Apps/rust-feh/tests/unit/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "parse_crop_geometry",
@@ -1936,10 +1936,10 @@
       "group": "Image transformations",
       "title": "Encoding, conversion and external fallback",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/src/tool_caps.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/image_tools.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/image_proc.rs",
+        "/home/user/Apps/rust-feh/src/tool_caps.rs",
+        "/home/user/Apps/rust-feh/tests/integration/image_tools.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "write_image",
@@ -1986,9 +1986,9 @@
       "group": "Batch and rename",
       "title": "Batch target snapshot, progress and cancellation",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/image_proc.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "tools_batch_paths",
@@ -2034,10 +2034,10 @@
       "group": "Batch and rename",
       "title": "Rename token expansion and collision preview",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/tests/unit/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "expand_rename_pattern",
@@ -2081,10 +2081,10 @@
       "group": "Batch and rename",
       "title": "Rename execution and rollback safety",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/image_tools.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/tests/integration/image_tools.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "apply_rename_pairs",
@@ -2127,11 +2127,11 @@
       "group": "Batch and rename",
       "title": "Processed assets, summaries and inventory integration",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/tests/unit/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "add_or_update_asset_in_inventory",
@@ -2177,11 +2177,11 @@
       "group": "Cache and prepared viewing",
       "title": "Cache readiness, configuration and disabled mode",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/types.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/docs/MAGICK-CACHE-SETUP.md"
+        "/home/user/Apps/rust-feh/src/image_proc.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/types.rs",
+        "/home/user/Apps/rust-feh/tests/unit/image_proc.rs",
+        "/home/user/Apps/rust-feh/docs/MAGICK-CACHE-SETUP.md"
       ],
       "symbols": [
         "cache_ready",
@@ -2226,10 +2226,10 @@
       "group": "Cache and prepared viewing",
       "title": "Cache identity, freshness and hit/miss correctness",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/tests/unit/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/image_tools.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/image_proc.rs",
+        "/home/user/Apps/rust-feh/tests/unit/image_proc.rs",
+        "/home/user/Apps/rust-feh/tests/integration/image_tools.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "make_iri",
@@ -2276,9 +2276,9 @@
       "group": "Cache and prepared viewing",
       "title": "Cache-hit output policy and backup preservation",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/image_proc.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "process_single",
@@ -2322,9 +2322,9 @@
       "group": "Cache and prepared viewing",
       "title": "Precache jobs, progress and cancellation",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/image_proc.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "pre_cache_one",
@@ -2370,10 +2370,10 @@
       "group": "Cache and prepared viewing",
       "title": "Prepare-fast materialization, launch and cleanup",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
+        "/home/user/Apps/rust-feh/src/image_proc.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/013-image-tools-magick-cache/spec.md"
       ],
       "symbols": [
         "prepare_fast_one",
@@ -2421,9 +2421,9 @@
       "group": "Capabilities and feedback",
       "title": "Tool detection, recheck and mid-session loss",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/tool_caps.rs",
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/specs/009-external-tool-runtime/spec.md"
+        "/home/user/Apps/rust-feh/src/tool_caps.rs",
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/specs/009-external-tool-runtime/spec.md"
       ],
       "symbols": [
         "detect",
@@ -2465,11 +2465,11 @@
       "group": "Capabilities and feedback",
       "title": "Format routes and advertised processing capability",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/tool_caps.rs",
-        "/home/kkk/Apps/rust-feh/src/image_proc.rs",
-        "/home/kkk/Apps/rust-feh/src/scanner.rs",
-        "/home/kkk/Apps/rust-feh/docs/POSITIONING.md",
-        "/home/kkk/Apps/rust-feh/specs/008-tool-capabilities-panel/spec.md"
+        "/home/user/Apps/rust-feh/src/tool_caps.rs",
+        "/home/user/Apps/rust-feh/src/image_proc.rs",
+        "/home/user/Apps/rust-feh/src/scanner.rs",
+        "/home/user/Apps/rust-feh/docs/POSITIONING.md",
+        "/home/user/Apps/rust-feh/specs/008-tool-capabilities-panel/spec.md"
       ],
       "symbols": [
         "format_routes",
@@ -2511,10 +2511,10 @@
       "group": "Capabilities and feedback",
       "title": "Dependency guidance and format UI",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/tool_caps.rs",
-        "/home/kkk/Apps/rust-feh/specs/008-tool-capabilities-panel/spec.md",
-        "/home/kkk/Apps/rust-feh/specs/012-ui-feedback-polish/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/tool_caps.rs",
+        "/home/user/Apps/rust-feh/specs/008-tool-capabilities-panel/spec.md",
+        "/home/user/Apps/rust-feh/specs/012-ui-feedback-polish/spec.md"
       ],
       "symbols": [
         "render_dependency_row",
@@ -2557,9 +2557,9 @@
       "group": "Capabilities and feedback",
       "title": "Progress, status precedence and busy repaint",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/012-ui-feedback-polish/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/012-ui-feedback-polish/spec.md"
       ],
       "symbols": [
         "is_activity_busy",
@@ -2604,9 +2604,9 @@
       "group": "Capabilities and feedback",
       "title": "Activity log retention, copy and error fidelity",
       "sources": [
-        "/home/kkk/Apps/rust-feh/src/main.rs",
-        "/home/kkk/Apps/rust-feh/src/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/specs/011-browsing-experience-round/spec.md"
+        "/home/user/Apps/rust-feh/src/main.rs",
+        "/home/user/Apps/rust-feh/src/ui_logic.rs",
+        "/home/user/Apps/rust-feh/specs/011-browsing-experience-round/spec.md"
       ],
       "symbols": [
         "log",
@@ -2652,11 +2652,11 @@
       "group": "Verification infrastructure",
       "title": "Test isolation, fixtures and honest skip accounting",
       "sources": [
-        "/home/kkk/Apps/rust-feh/tests/unit/ui_logic.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/desktop_tools_variations.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/clipboard_copy.rs",
-        "/home/kkk/Apps/rust-feh/tests/integration/image_tools.rs",
-        "/home/kkk/Apps/rust-feh/Cargo.toml"
+        "/home/user/Apps/rust-feh/tests/unit/ui_logic.rs",
+        "/home/user/Apps/rust-feh/tests/integration/desktop_tools_variations.rs",
+        "/home/user/Apps/rust-feh/tests/integration/clipboard_copy.rs",
+        "/home/user/Apps/rust-feh/tests/integration/image_tools.rs",
+        "/home/user/Apps/rust-feh/Cargo.toml"
       ],
       "symbols": [
         "HOME_LOCK",
@@ -2699,10 +2699,10 @@
       "group": "Verification infrastructure",
       "title": "Benchmark fixtures, provenance and process ownership",
       "sources": [
-        "/home/kkk/Apps/rust-feh/tests/perf/sc_timing.rs",
-        "/home/kkk/Apps/rust-feh/scripts/generate-perf-fixture.sh",
-        "/home/kkk/Apps/rust-feh/scripts/measure-resources.sh",
-        "/home/kkk/Apps/rust-feh/scripts/sample-rss.sh"
+        "/home/user/Apps/rust-feh/tests/perf/sc_timing.rs",
+        "/home/user/Apps/rust-feh/scripts/generate-perf-fixture.sh",
+        "/home/user/Apps/rust-feh/scripts/measure-resources.sh",
+        "/home/user/Apps/rust-feh/scripts/sample-rss.sh"
       ],
       "symbols": [
         "sc002_cache_disabled_repeat_similar_timing",
@@ -2743,11 +2743,11 @@
       "group": "Verification infrastructure",
       "title": "Build, CI and packaging verification",
       "sources": [
-        "/home/kkk/Apps/rust-feh/.github/workflows/ci.yml",
-        "/home/kkk/Apps/rust-feh/Cargo.toml",
-        "/home/kkk/Apps/rust-feh/Cargo.lock",
-        "/home/kkk/Apps/rust-feh/build-and-place.sh",
-        "/home/kkk/Apps/rust-feh/README.md"
+        "/home/user/Apps/rust-feh/.github/workflows/ci.yml",
+        "/home/user/Apps/rust-feh/Cargo.toml",
+        "/home/user/Apps/rust-feh/Cargo.lock",
+        "/home/user/Apps/rust-feh/build-and-place.sh",
+        "/home/user/Apps/rust-feh/README.md"
       ],
       "symbols": [
         "profile.release"
@@ -2790,12 +2790,12 @@
       "group": "Verification infrastructure",
       "title": "Requirement and source coverage reconciliation",
       "sources": [
-        "/home/kkk/Apps/rust-feh/README.md",
-        "/home/kkk/Apps/rust-feh/docs/POSITIONING.md",
-        "/home/kkk/Apps/rust-feh/.agents/BACKLOG.md",
-        "/home/kkk/Apps/rust-feh/.agents/BOARD.md",
-        "/home/kkk/Apps/rust-feh/.specify/feature.json",
-        "/home/kkk/Apps/rust-feh/src/lib.rs"
+        "/home/user/Apps/rust-feh/README.md",
+        "/home/user/Apps/rust-feh/docs/POSITIONING.md",
+        "/home/user/Apps/rust-feh/.agents/BACKLOG.md",
+        "/home/user/Apps/rust-feh/.agents/BOARD.md",
+        "/home/user/Apps/rust-feh/.specify/feature.json",
+        "/home/user/Apps/rust-feh/src/lib.rs"
       ],
       "symbols": [
         "scanner",
