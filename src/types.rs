@@ -322,12 +322,14 @@ pub struct ActionOutcome {
     pub result: ActionResult,
 }
 
-/// Persisted last-used destination for save-copy/move folder choosers (feature 016, FR-003).
+/// Persisted destinations for file actions and duplicate quarantine.
 /// `~/.config/rust-feh/action-prefs.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActionPrefs {
     pub version: u32,
     pub last_destination: Option<std::path::PathBuf>,
+    #[serde(default)]
+    pub quarantine_mode: QuarantineMode,
 }
 
 impl Default for ActionPrefs {
@@ -335,6 +337,7 @@ impl Default for ActionPrefs {
         Self {
             version: 1,
             last_destination: None,
+            quarantine_mode: QuarantineMode::default(),
         }
     }
 }
@@ -368,7 +371,7 @@ pub enum DuplicateScanMsg {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum QuarantineMode {
     #[default]
     DefaultSubfolder,
@@ -390,10 +393,20 @@ mod tests {
     }
 
     #[test]
+    fn legacy_action_prefs_use_the_default_quarantine_mode() {
+        let prefs: ActionPrefs =
+            serde_json::from_str(r#"{"version":1,"last_destination":"/tmp/saved"}"#).unwrap();
+
+        assert_eq!(prefs.last_destination, Some(PathBuf::from("/tmp/saved")));
+        assert_eq!(prefs.quarantine_mode, QuarantineMode::DefaultSubfolder);
+    }
+
+    #[test]
     fn action_prefs_serde_round_trip() {
         let original = ActionPrefs {
-            version: 1,
             last_destination: Some(std::path::PathBuf::from("/tmp/x")),
+            quarantine_mode: QuarantineMode::CustomDir(PathBuf::from("/tmp/quarantine")),
+            ..ActionPrefs::default()
         };
         let json = serde_json::to_string(&original).expect("serialize");
         let deserialized: ActionPrefs = serde_json::from_str(&json).expect("deserialize");

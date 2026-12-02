@@ -57,5 +57,36 @@ The follow-up run passed 258 tests with 3 ignored using `RUSTFLAGS="-D warnings"
 ## Limitations
 
 - `cargo clippy` is not installed on this host (`.agents/ENV.md`). Local runs enforced `RUSTFLAGS="-D warnings"`.
-- Automated tests cover scanner stages, UI state, `feh` argument vectors, and filesystem quarantine moves. The follow-up did not run an interactive desktop walkthrough of `Tools -> Duplicates…`.
+- Automated tests cover scanner stages, UI state, `feh` argument vectors, and filesystem quarantine moves. The pre-merge review did not run an interactive desktop walkthrough of `Tools -> Duplicates…`. See the post-release NAS observations below.
 - The shared `feh` filelist writes one displayed path per line. Filenames containing newlines or non-UTF-8 bytes may not round-trip through it.
+
+## Post-release NAS test findings
+
+On 2026-11-26, rust-feh completed a recursive NAS folder inventory and listed **481,124 supported images** in 1 minute 54 seconds. During the later duplicate scan, a four-second process sample showed roughly 11 MB of reads and a NAS file open in 10 of 12 samples. That confirmed ongoing reads at the time of the sample. The final duplicate count and completion time were not captured. The separate 161-image test on a local folder does not establish the NAS result.
+
+In the tested build, the duplicate window's `Scanning X / Y files` counter advanced only during [metadata collection](../../src/scanner.rs#L466) and could stay at `Y / Y` during [content comparison](../../src/scanner.rs#L508). The spinner alone could not show whether reads were completing, one read was outstanding, or cancellation was pending. The scan used the folder open in the browser. The quarantine picker appeared next to the scan controls and was easy to mistake for the scan source. The scanner compares bytes for exact matches, so a zero-match result gives no information about visual similarity.
+
+### Duplicate scan progress follow-up
+
+The toolbar now exposes **Scan for exact duplicates** beside **Open folder** and opens the results window when a scan starts. The results show the scan source and the move destination with distinct labels. **Tools → Quarantine settings** saves the destination or restores the default `duplicates/` subfolder. The result panel now switches from the metadata counter to **Comparing file contents…** instead of holding the counter at its total.
+
+The following changes are pending implementation.
+
+1. Include the folder inventory outcome in the scan status. During content comparison, show bytes read, exact groups found so far, skipped files, elapsed time, and time since the last completed read. Content comparison can discard candidates as it runs, so use an activity indicator until a reliable total is available.
+2. Show a distinct waiting state when a file read remains outstanding. If cancellation is requested during that read, keep showing **Cancelling after the current read** until the worker stops. Keep completed, cancelled, and failed outcomes distinct.
+3. Use the same structured scan state in the Duplicates panel and Session status. Record phase changes and the terminal outcome in the Activity log. Save a compact local history for each run with its source, options, timestamps, counters, and outcome. A read-only local status command is a later option for making the same facts available to an LLM.
+4. Add pause and resume within the open app. Acknowledge pause once the worker reaches a safe boundary and show any outstanding read while the worker is stopping. Revalidate work affected by file changes before publishing the result. Treat recovery after a restart as a separate follow-up and reindex mutable NAS folders before reusing any saved result.
+
+Verify with a fixture that keeps content comparison active after the metadata counter reaches its total. Confirm that byte counts advance during comparison, that a delayed read and cancellation remain visible and responsive, and that an older scan cannot replace the status for a newly opened folder. Repeat the progress walkthrough on a NAS folder and record the actual completion or cancellation outcome.
+
+The comparison tools informed the proposed display. Czkawka reports phase-specific file and byte counts. fclones counts files during partial checks and bytes during full-content hashing. rmlint also shows matches and an ETA while comparing contents. [Czkawka progress](https://github.com/qarmin/czkawka/blob/master/instructions/Instruction_Core.md) · [fclones scan source](https://docs.rs/fclones/latest/src/fclones/group.rs.html) · [rmlint progress source](https://github.com/sahib/rmlint/blob/master/lib/formats/progressbar.c)
+
+### Exact MP4 duplicate follow-up
+
+The supplied MP4 is an example of a format to include in the next implementation. The current [image inventory](../../src/scanner.rs#L221) excludes MP4 files, so they never reach the duplicate scanner.
+
+- Add an **Include MP4 videos** option to exact duplicate scanning. Gather MP4 candidates from the open folder with the current subfolder setting and pass them through the existing size and byte comparisons. Record the option and the media counts in scan status and history.
+- Identify video groups in the results. Route video rows through file review and quarantine controls that can handle videos. Reserve the image preview and **Open group in feh** for image results.
+- Verify with a synthetic MP4 and a renamed byte-identical copy, plus a same-size file with different bytes. With MP4 enabled, only the identical pair should group. Also verify the option off and confirm that existing image results remain correct.
+
+Video playback, video thumbnails, and matching re-encoded or edited videos are separate proposals. See the [Phase 2 image similarity note](spec.md#assumptions) and the [deferred browser work](../../docs/PROJECT-HISTORY.md#deferred-items).
