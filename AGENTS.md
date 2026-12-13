@@ -3,12 +3,12 @@
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/020-duplicate-detection/plan.md
+at specs/021-dup-scan-progress/plan.md
 <!-- SPECKIT END -->
 
 ## Current status
 
-Feature `020-duplicate-detection` adds exact duplicate scanning, a browser filter, a standalone `feh` group view, and safe quarantine. See [spec](specs/020-duplicate-detection/spec.md), [plan](specs/020-duplicate-detection/plan.md), [tasks](specs/020-duplicate-detection/tasks.md), and [validation](specs/020-duplicate-detection/validation-results.md). Feature 019 established the browser-first UX baseline ([plan](specs/019-browser-first-ux/plan.md), [scope](specs/019-browser-first-ux/spec.md)). The UX architecture authority remains [docs/UI-UX-REDESIGN.md](docs/UI-UX-REDESIGN.md).
+Feature `021-dup-scan-progress` adds live two-pass duplicate scan progress, truthful cancellation, and stale-file checks before quarantine. It builds on feature 020 and the feature 019 browser-first UX baseline ([plan](specs/019-browser-first-ux/plan.md), [scope](specs/019-browser-first-ux/spec.md)). See [spec](specs/021-dup-scan-progress/spec.md), [plan](specs/021-dup-scan-progress/plan.md), [tasks](specs/021-dup-scan-progress/tasks.md), and [validation](specs/021-dup-scan-progress/validation-results.md). Draft specs `022` to `024` list the next planned features. The UX architecture authority remains [docs/UI-UX-REDESIGN.md](docs/UI-UX-REDESIGN.md).
 For shipped outcomes and retained historical evidence, read [docs/PROJECT-HISTORY.md](docs/PROJECT-HISTORY.md).
 
 Feature-specific Spec Kit templates and workflows remain available when creating an

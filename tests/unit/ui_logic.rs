@@ -3,21 +3,25 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use rust_feh::types::{
-    AssetStatus, DuplicateGroup, FehLaunchEntry, FehLaunchList, ImageEntry, OutputPolicy,
-    SortMode, StageState, WindowPreferences, WindowSizePreset,
+    AssetStatus, DuplicateGroup, DuplicateScanOutcome, DuplicateScanPhase, DuplicateScanProgress,
+    FehLaunchEntry, FehLaunchList, ImageEntry, OutputPolicy, SortMode, StageState,
+    WindowPreferences, WindowSizePreset,
 };
 use rust_feh::ui_logic::{
     active_duplicate_path_set, add_or_update_asset_in_inventory, aggregate_batch_results,
     build_entry_filelist, compute_output_path, copy_image_to_clipboard, crop_preview_pixels,
-    decode_image_to_rgba, default_keep_for_group, duplicate_group_spawn_command,
+    decide_duplicate_scan_end, decode_image_to_rgba, default_keep_for_group,
+    duplicate_group_spawn_command, duplicate_scan_phase_log_line, duplicate_scan_status_line,
     entry_is_launchable, expand_rename_pattern, feh_duplicate_group_filelist_path,
-    format_byte_size, list_indices,
-    list_indices_with_duplicates, list_subfolders, load_launch_list, load_window_prefs,
-    process_actions_enabled_for_selection, save_launch_list, save_window_prefs,
-    stage_preview_status, tree_visible_rows, tree_visible_rows_with_duplicates,
-    write_feh_filelist_to, InspectorSection, PanelContext, PanelPin, TreeRowKind,
+    format_byte_size, format_scan_duration, list_indices, list_indices_with_duplicates,
+    list_subfolders, load_launch_list, load_window_prefs, process_actions_enabled_for_selection,
+    save_launch_list, save_window_prefs, stage_preview_status, tree_visible_rows,
+    tree_visible_rows_with_duplicates, write_feh_filelist_to, DuplicateScanEndDecision,
+    DuplicateScanJobState, DuplicateScanStatusView, InspectorSection, PanelContext, PanelPin,
+    TreeRowKind,
 };
 
 static HOME_LOCK: Mutex<()> = Mutex::new(());
@@ -443,11 +447,13 @@ fn active_duplicate_path_set_collects_all_members() {
             byte_len: 10,
             members: vec![p1.clone(), p2.clone()],
             keep: HashSet::from([p1.clone()]),
+            ..Default::default()
         },
         DuplicateGroup {
             byte_len: 20,
             members: vec![p3.clone(), p1.clone()],
             keep: HashSet::from([p3.clone()]),
+            ..Default::default()
         },
     ];
     assert_eq!(active_duplicate_path_set(&groups), HashSet::from([p1, p2, p3]));
@@ -562,4 +568,327 @@ fn format_byte_size_formats_zero_b_kib_and_mib() {
     assert_eq!(format_byte_size(512), "512 B");
     assert_eq!(format_byte_size(2048), "2.0 KiB");
     assert_eq!(format_byte_size(3 * 1024 * 1024), "3.0 MiB");
+}
+
+#[test]
+fn format_scan_duration_formats_seconds_and_minutes() {
+    assert_eq!(format_scan_duration(Duration::from_secs(0)), "0s");
+    assert_eq!(format_scan_duration(Duration::from_secs(59)), "59s");
+    assert_eq!(format_scan_duration(Duration::from_secs(60)), "1m 00s");
+    assert_eq!(format_scan_duration(Duration::from_secs(185)), "3m 05s");
+}
+
+#[test]
+fn duplicate_scan_status_line_matches_contract_rows() {
+    let metadata_view = DuplicateScanStatusView {
+        state: DuplicateScanJobState::Running(DuplicateScanPhase::Metadata),
+        progress: DuplicateScanProgress {
+            phase: DuplicateScanPhase::Metadata,
+            checked_files: 12,
+            total_files: 100,
+            ..Default::default()
+        },
+        elapsed: Duration::from_secs(1),
+        since_last_read: Duration::from_secs(0),
+    };
+    assert_eq!(
+        duplicate_scan_status_line(&metadata_view),
+        "Checking file metadata: 12 / 100…"
+    );
+
+    let prefix_view = DuplicateScanStatusView {
+        state: DuplicateScanJobState::Running(DuplicateScanPhase::Prefix),
+        progress: DuplicateScanProgress {
+            phase: DuplicateScanPhase::Prefix,
+            checked_files: 50,
+            total_files: 100,
+            bytes_read: 4 * 1024,
+            groups_found: 2,
+            skipped_files: 1,
+        },
+        elapsed: Duration::from_secs(42),
+        since_last_read: Duration::from_secs(3),
+    };
+    assert_eq!(
+        duplicate_scan_status_line(&prefix_view),
+        "Comparing file starts… 4.0 KiB read · 2 group(s) so far · 1 skipped · 42s elapsed · last read 3s ago"
+    );
+
+    let contents_view = DuplicateScanStatusView {
+        state: DuplicateScanJobState::Running(DuplicateScanPhase::Contents),
+        progress: DuplicateScanProgress {
+            phase: DuplicateScanPhase::Contents,
+            checked_files: 80,
+            total_files: 100,
+            bytes_read: 1024 * 1024,
+            groups_found: 5,
+            skipped_files: 0,
+        },
+        elapsed: Duration::from_secs(185),
+        since_last_read: Duration::from_secs(1),
+    };
+    assert_eq!(
+        duplicate_scan_status_line(&contents_view),
+        "Comparing file contents… 1.0 MiB read · 5 group(s) so far · 0 skipped · 3m 05s elapsed · last read 1s ago"
+    );
+
+    let cancelling_view = DuplicateScanStatusView {
+        state: DuplicateScanJobState::Cancelling,
+        progress: DuplicateScanProgress::default(),
+        elapsed: Duration::from_secs(30),
+        since_last_read: Duration::from_secs(12),
+    };
+    assert_eq!(
+        duplicate_scan_status_line(&cancelling_view),
+        "Cancelling after the current read… last read 12s ago. If this does not change, restart rust-feh."
+    );
+
+    let completed_found_view = DuplicateScanStatusView {
+        state: DuplicateScanJobState::Finished(DuplicateScanOutcome::Completed),
+        progress: DuplicateScanProgress {
+            phase: DuplicateScanPhase::Contents,
+            checked_files: 100,
+            total_files: 100,
+            bytes_read: 2 * 1024 * 1024,
+            groups_found: 3,
+            skipped_files: 1,
+        },
+        elapsed: Duration::from_secs(42),
+        since_last_read: Duration::from_secs(0),
+    };
+    assert_eq!(
+        duplicate_scan_status_line(&completed_found_view),
+        "Found 3 exact duplicate group(s) (100 files checked, 2.0 MiB read, 1 skipped, 42s)"
+    );
+
+    let completed_none_view = DuplicateScanStatusView {
+        state: DuplicateScanJobState::Finished(DuplicateScanOutcome::Completed),
+        progress: DuplicateScanProgress {
+            phase: DuplicateScanPhase::Contents,
+            checked_files: 100,
+            total_files: 100,
+            bytes_read: 512,
+            groups_found: 0,
+            skipped_files: 0,
+        },
+        elapsed: Duration::from_secs(5),
+        since_last_read: Duration::from_secs(0),
+    };
+    assert_eq!(
+        duplicate_scan_status_line(&completed_none_view),
+        "No exact duplicates found (100 files checked, 512 B read, 0 skipped, 5s)"
+    );
+
+    let cancelled_view = DuplicateScanStatusView {
+        state: DuplicateScanJobState::Finished(DuplicateScanOutcome::Cancelled),
+        progress: DuplicateScanProgress {
+            phase: DuplicateScanPhase::Prefix,
+            checked_files: 50,
+            total_files: 100,
+            bytes_read: 128 * 1024,
+            groups_found: 1,
+            skipped_files: 0,
+        },
+        elapsed: Duration::from_secs(10),
+        since_last_read: Duration::from_secs(0),
+    };
+    assert_eq!(
+        duplicate_scan_status_line(&cancelled_view),
+        "Duplicate scan cancelled (50 files checked, 128.0 KiB read, 10s)"
+    );
+
+    let failed_view = DuplicateScanStatusView {
+        state: DuplicateScanJobState::Finished(DuplicateScanOutcome::Failed(
+            "disk error".to_string(),
+        )),
+        progress: DuplicateScanProgress::default(),
+        elapsed: Duration::from_secs(2),
+        since_last_read: Duration::from_secs(0),
+    };
+    assert_eq!(
+        duplicate_scan_status_line(&failed_view),
+        "Duplicate scan failed: disk error"
+    );
+}
+
+#[test]
+fn duplicate_scan_phase_log_line_covers_all_phases() {
+    assert_eq!(
+        duplicate_scan_phase_log_line(DuplicateScanPhase::Metadata),
+        "Duplicate scan: checking file metadata"
+    );
+    assert_eq!(
+        duplicate_scan_phase_log_line(DuplicateScanPhase::Prefix),
+        "Duplicate scan: comparing file starts"
+    );
+    assert_eq!(
+        duplicate_scan_phase_log_line(DuplicateScanPhase::Contents),
+        "Duplicate scan: comparing file contents"
+    );
+}
+
+#[test]
+fn duplicate_scan_status_lines_are_distinct_and_omit_percentages_and_etas() {
+    let running_and_cancelling = [
+        duplicate_scan_status_line(&DuplicateScanStatusView {
+            state: DuplicateScanJobState::Running(DuplicateScanPhase::Metadata),
+            progress: DuplicateScanProgress {
+                checked_files: 1,
+                total_files: 10,
+                ..Default::default()
+            },
+            elapsed: Duration::from_secs(1),
+            since_last_read: Duration::from_secs(0),
+        }),
+        duplicate_scan_status_line(&DuplicateScanStatusView {
+            state: DuplicateScanJobState::Running(DuplicateScanPhase::Prefix),
+            progress: DuplicateScanProgress::default(),
+            elapsed: Duration::from_secs(2),
+            since_last_read: Duration::from_secs(1),
+        }),
+        duplicate_scan_status_line(&DuplicateScanStatusView {
+            state: DuplicateScanJobState::Running(DuplicateScanPhase::Contents),
+            progress: DuplicateScanProgress::default(),
+            elapsed: Duration::from_secs(3),
+            since_last_read: Duration::from_secs(1),
+        }),
+        duplicate_scan_status_line(&DuplicateScanStatusView {
+            state: DuplicateScanJobState::Cancelling,
+            progress: DuplicateScanProgress::default(),
+            elapsed: Duration::from_secs(4),
+            since_last_read: Duration::from_secs(2),
+        }),
+    ];
+
+    for line in &running_and_cancelling {
+        assert!(!line.contains('%'), "unexpected '%' in {line}");
+        assert!(!line.contains("remaining"), "unexpected 'remaining' in {line}");
+        assert!(!line.contains("ETA"), "unexpected 'ETA' in {line}");
+        assert!(
+            !line.contains("cancelled"),
+            "unexpected 'cancelled' in {line}"
+        );
+    }
+
+    let completed_found = duplicate_scan_status_line(&DuplicateScanStatusView {
+        state: DuplicateScanJobState::Finished(DuplicateScanOutcome::Completed),
+        progress: DuplicateScanProgress {
+            groups_found: 2,
+            checked_files: 10,
+            ..Default::default()
+        },
+        elapsed: Duration::from_secs(5),
+        since_last_read: Duration::from_secs(0),
+    });
+    let completed_none = duplicate_scan_status_line(&DuplicateScanStatusView {
+        state: DuplicateScanJobState::Finished(DuplicateScanOutcome::Completed),
+        progress: DuplicateScanProgress {
+            groups_found: 0,
+            checked_files: 10,
+            ..Default::default()
+        },
+        elapsed: Duration::from_secs(5),
+        since_last_read: Duration::from_secs(0),
+    });
+    let cancelled = duplicate_scan_status_line(&DuplicateScanStatusView {
+        state: DuplicateScanJobState::Finished(DuplicateScanOutcome::Cancelled),
+        progress: DuplicateScanProgress {
+            checked_files: 4,
+            ..Default::default()
+        },
+        elapsed: Duration::from_secs(3),
+        since_last_read: Duration::from_secs(0),
+    });
+    let failed = duplicate_scan_status_line(&DuplicateScanStatusView {
+        state: DuplicateScanJobState::Finished(DuplicateScanOutcome::Failed(
+            "io error".to_string(),
+        )),
+        progress: DuplicateScanProgress::default(),
+        elapsed: Duration::from_secs(1),
+        since_last_read: Duration::from_secs(0),
+    });
+
+    assert!(cancelled.contains("cancelled"));
+    for line in [&completed_found, &completed_none, &failed] {
+        assert!(
+            !line.contains("cancelled"),
+            "unexpected 'cancelled' in {line}"
+        );
+    }
+
+    let prefixes: Vec<&str> = [&completed_found, &completed_none, &cancelled, &failed]
+        .iter()
+        .map(|s| s.split('(').next().unwrap().split(':').next().unwrap().trim())
+        .collect();
+    let unique_prefixes: HashSet<&str> = prefixes.iter().copied().collect();
+    assert_eq!(unique_prefixes.len(), prefixes.len());
+}
+
+#[test]
+fn decide_duplicate_scan_end_covers_every_input_combination() {
+    let worker_outcomes = [
+        None,
+        Some(DuplicateScanOutcome::Completed),
+        Some(DuplicateScanOutcome::Cancelled),
+        Some(DuplicateScanOutcome::Failed("worker err".to_string())),
+    ];
+
+    let mut total_rows = 0usize;
+    let mut publish_true_rows = 0usize;
+
+    for worker_outcome in &worker_outcomes {
+        for cancelling in [false, true] {
+            for detached in [false, true] {
+                for revision_matches in [false, true] {
+                    total_rows += 1;
+                    let actual = decide_duplicate_scan_end(
+                        worker_outcome.clone(),
+                        cancelling,
+                        detached,
+                        revision_matches,
+                    );
+
+                    let expected_outcome = match worker_outcome {
+                        None => DuplicateScanOutcome::Failed(
+                            "the scan stopped without reporting a result".to_string(),
+                        ),
+                        Some(_) if cancelling => DuplicateScanOutcome::Cancelled,
+                        Some(DuplicateScanOutcome::Completed) if !revision_matches => {
+                            DuplicateScanOutcome::Failed(
+                                "the folder contents changed during the scan; scan again"
+                                    .to_string(),
+                            )
+                        }
+                        Some(other) => other.clone(),
+                    };
+
+                    let expected_publish = matches!(
+                        worker_outcome,
+                        Some(DuplicateScanOutcome::Completed)
+                    ) && !cancelling
+                        && !detached
+                        && revision_matches;
+
+                    if expected_publish {
+                        publish_true_rows += 1;
+                    }
+
+                    let expected = DuplicateScanEndDecision {
+                        outcome: expected_outcome,
+                        publish_groups: expected_publish,
+                        write_status: !detached,
+                        write_log: true,
+                    };
+
+                    assert_eq!(
+                        actual, expected,
+                        "mismatch for worker_outcome={worker_outcome:?}, cancelling={cancelling}, detached={detached}, revision_matches={revision_matches}"
+                    );
+                }
+            }
+        }
+    }
+
+    assert_eq!(total_rows, 32);
+    assert_eq!(publish_true_rows, 1);
 }

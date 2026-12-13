@@ -3,9 +3,10 @@
 
 use crate::types::{
     ActionKind, ActionOutcome, ActionPrefs, ActionResult, AssetStatus, ContextAction,
-    DuplicateGroup, FehLaunchEntry, FehLaunchList, FileStatus, ImageEntry, ListViewMode,
-    OutputPolicy, ProcessedResult, QuarantineMode, ScanInventory, SortMode, StageState,
-    WindowPreferences, WindowSizePreset,
+    DuplicateGroup, DuplicateScanOutcome, DuplicateScanPhase, DuplicateScanProgress,
+    FehLaunchEntry, FehLaunchList, FileStatus, ImageEntry, ListViewMode, OutputPolicy,
+    ProcessedResult, QuarantineMode, ScanInventory, SortMode, StageState, WindowPreferences,
+    WindowSizePreset,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
@@ -1840,6 +1841,40 @@ pub fn resolve_quarantine_dir(current_dir: &Path, mode: &QuarantineMode) -> Path
     }
 }
 
+enum MemberStat {
+    Missing,
+    Regular {
+        len: u64,
+        modified: Option<SystemTime>,
+    },
+    NonRegularOrError,
+}
+
+fn stat_member(path: &Path) -> MemberStat {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_file() => MemberStat::Regular {
+            len: meta.len(),
+            modified: meta.modified().ok(),
+        },
+        Ok(_) => MemberStat::NonRegularOrError,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => MemberStat::Missing,
+        Err(_) => MemberStat::NonRegularOrError,
+    }
+}
+
+fn member_unchanged(
+    group: &DuplicateGroup,
+    path: &Path,
+    len: u64,
+    modified: Option<SystemTime>,
+) -> bool {
+    len == group.byte_len
+        && matches!(
+            (group.recorded_modified.get(path), modified),
+            (Some(rec), Some(cur)) if *rec == cur
+        )
+}
+
 pub fn quarantine_group_extras(
     group: &DuplicateGroup,
     dest_dir: &Path,
@@ -1857,22 +1892,113 @@ pub fn quarantine_group_extras(
         let msg = "At least one file in the group must remain marked Keep".to_string();
         return extras.into_iter().map(|m| (m, Err(msg.clone()))).collect();
     }
+
+    let mut ref_keep: Option<(&PathBuf, MemberStat)> = None;
+    for member in &group.members {
+        if group.keep.contains(member) {
+            let stat = stat_member(member);
+            if !matches!(stat, MemberStat::Missing) {
+                ref_keep = Some((member, stat));
+                break;
+            }
+        }
+    }
+
+    let Some((ref_keep_path, ref_keep_stat)) = ref_keep else {
+        let msg = "Not moved: the kept file no longer exists".to_string();
+        return extras.into_iter().map(|m| (m, Err(msg.clone()))).collect();
+    };
+
+    let MemberStat::Regular {
+        len: keep_len,
+        modified: keep_modified,
+    } = ref_keep_stat
+    else {
+        let msg = format!(
+            "Not moved: the kept file {} changed after the scan and the group no longer matches",
+            ref_keep_path.display()
+        );
+        return extras.into_iter().map(|m| (m, Err(msg.clone()))).collect();
+    };
+
+    let keep_unchanged = member_unchanged(group, ref_keep_path, keep_len, keep_modified);
+
+    let planned: Vec<(PathBuf, Option<String>)> = if !keep_unchanged {
+        let all_match = extras.iter().all(|extra| {
+            matches!(stat_member(extra), MemberStat::Regular { .. })
+                && matches!(files_identical(ref_keep_path, extra), Ok(true))
+        });
+        if !all_match {
+            let msg = format!(
+                "Not moved: the kept file {} changed after the scan and the group no longer matches",
+                ref_keep_path.display()
+            );
+            return extras.into_iter().map(|m| (m, Err(msg.clone()))).collect();
+        }
+        extras.into_iter().map(|m| (m, None)).collect()
+    } else {
+        extras
+            .into_iter()
+            .map(|extra| {
+                let err = match stat_member(&extra) {
+                    MemberStat::Missing => {
+                        Some(format!("Skipped {}: it no longer exists", extra.display()))
+                    }
+                    MemberStat::NonRegularOrError => Some(format!(
+                        "Skipped {}: it changed after the scan and no longer matches the kept file",
+                        extra.display()
+                    )),
+                    MemberStat::Regular { len, modified } => {
+                        if member_unchanged(group, &extra, len, modified)
+                            || matches!(files_identical(ref_keep_path, &extra), Ok(true))
+                        {
+                            None
+                        } else {
+                            Some(format!(
+                                "Skipped {}: it changed after the scan and no longer matches the kept file",
+                                extra.display()
+                            ))
+                        }
+                    }
+                };
+                (extra, err)
+            })
+            .collect()
+    };
+
+    if planned.iter().all(|(_, err)| err.is_some()) {
+        return planned
+            .into_iter()
+            .map(|(m, err)| (m, Err(err.unwrap_or_default())))
+            .collect();
+    }
+
     if let Err(e) = std::fs::create_dir_all(dest_dir) {
         let msg = format!("Failed to create quarantine folder {}: {e}", dest_dir.display());
-        return extras.into_iter().map(|m| (m, Err(msg.clone()))).collect();
+        return planned
+            .into_iter()
+            .map(|(m, pre_err)| (m, Err(pre_err.unwrap_or_else(|| msg.clone()))))
+            .collect();
     }
+
     // Plan and execute sequentially per file so collision_suffixed_path sees earlier moves on disk.
-    extras
+    planned
         .into_iter()
-        .map(|member| {
-            let outcome = if member.parent() == Some(dest_dir) {
-                Err(format!(
-                    "{} is already inside quarantine folder {}",
-                    member.display(),
-                    dest_dir.display()
-                ))
-            } else {
-                plan_loss_proof_move(&member, dest_dir).and_then(|plan| execute_move_plan(&plan))
+        .map(|(member, pre_err)| {
+            let outcome = match pre_err {
+                Some(err) => Err(err),
+                None => {
+                    if member.parent() == Some(dest_dir) {
+                        Err(format!(
+                            "{} is already inside quarantine folder {}",
+                            member.display(),
+                            dest_dir.display()
+                        ))
+                    } else {
+                        plan_loss_proof_move(&member, dest_dir)
+                            .and_then(|plan| execute_move_plan(&plan))
+                    }
+                }
             };
             (member, outcome)
         })
@@ -1895,6 +2021,126 @@ pub fn prune_duplicate_groups_after_moves(
         }
     }
     groups.retain(|g| g.members.len() >= 2);
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DuplicateScanJobState {
+    Running(DuplicateScanPhase),
+    Cancelling,
+    Finished(DuplicateScanOutcome),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DuplicateScanStatusView {
+    pub state: DuplicateScanJobState,
+    pub progress: DuplicateScanProgress,
+    pub elapsed: std::time::Duration,
+    pub since_last_read: std::time::Duration,
+}
+
+pub fn format_scan_duration(d: std::time::Duration) -> String {
+    let secs = d.as_secs();
+    if secs < 60 {
+        format!("{secs}s")
+    } else {
+        format!("{}m {:02}s", secs / 60, secs % 60)
+    }
+}
+
+pub fn duplicate_scan_phase_log_line(phase: DuplicateScanPhase) -> &'static str {
+    match phase {
+        DuplicateScanPhase::Metadata => "Duplicate scan: checking file metadata",
+        DuplicateScanPhase::Prefix => "Duplicate scan: comparing file starts",
+        DuplicateScanPhase::Contents => "Duplicate scan: comparing file contents",
+    }
+}
+
+pub fn duplicate_scan_status_line(view: &DuplicateScanStatusView) -> String {
+    let p = &view.progress;
+    let bytes = format_byte_size(p.bytes_read);
+    let elapsed = format_scan_duration(view.elapsed);
+    let since = format_scan_duration(view.since_last_read);
+    match &view.state {
+        DuplicateScanJobState::Running(DuplicateScanPhase::Metadata) => {
+            format!("Checking file metadata: {} / {}…", p.checked_files, p.total_files)
+        }
+        DuplicateScanJobState::Running(DuplicateScanPhase::Prefix) => {
+            format!(
+                "Comparing file starts… {bytes} read · {} group(s) so far · {} skipped · {elapsed} elapsed · last read {since} ago",
+                p.groups_found, p.skipped_files
+            )
+        }
+        DuplicateScanJobState::Running(DuplicateScanPhase::Contents) => {
+            format!(
+                "Comparing file contents… {bytes} read · {} group(s) so far · {} skipped · {elapsed} elapsed · last read {since} ago",
+                p.groups_found, p.skipped_files
+            )
+        }
+        DuplicateScanJobState::Cancelling => {
+            format!(
+                "Cancelling after the current read… last read {since} ago. If this does not change, restart rust-feh."
+            )
+        }
+        DuplicateScanJobState::Finished(DuplicateScanOutcome::Completed) => {
+            if p.groups_found > 0 {
+                format!(
+                    "Found {} exact duplicate group(s) ({} files checked, {bytes} read, {} skipped, {elapsed})",
+                    p.groups_found, p.checked_files, p.skipped_files
+                )
+            } else {
+                format!(
+                    "No exact duplicates found ({} files checked, {bytes} read, {} skipped, {elapsed})",
+                    p.checked_files, p.skipped_files
+                )
+            }
+        }
+        DuplicateScanJobState::Finished(DuplicateScanOutcome::Cancelled) => {
+            format!(
+                "Duplicate scan cancelled ({} files checked, {bytes} read, {elapsed})",
+                p.checked_files
+            )
+        }
+        DuplicateScanJobState::Finished(DuplicateScanOutcome::Failed(reason)) => {
+            format!("Duplicate scan failed: {reason}")
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DuplicateScanEndDecision {
+    pub outcome: DuplicateScanOutcome,
+    pub publish_groups: bool,
+    pub write_status: bool,
+    pub write_log: bool,
+}
+
+pub fn decide_duplicate_scan_end(
+    worker_outcome: Option<DuplicateScanOutcome>,
+    cancelling: bool,
+    detached: bool,
+    revision_matches: bool,
+) -> DuplicateScanEndDecision {
+    let outcome = match worker_outcome {
+        None => DuplicateScanOutcome::Failed(
+            "the scan stopped without reporting a result".to_string(),
+        ),
+        Some(_) if cancelling => DuplicateScanOutcome::Cancelled,
+        Some(DuplicateScanOutcome::Completed) if !revision_matches => {
+            DuplicateScanOutcome::Failed(
+                "the folder contents changed during the scan; scan again".to_string(),
+            )
+        }
+        Some(other) => other,
+    };
+    let publish_groups = !detached && matches!(outcome, DuplicateScanOutcome::Completed);
+    let write_status = !detached;
+    let write_log = true;
+    DuplicateScanEndDecision {
+        outcome,
+        publish_groups,
+        write_status,
+        write_log,
+    }
 }
 
 /// A pinnable target for a detached inspector panel (018 decision 4). Only one

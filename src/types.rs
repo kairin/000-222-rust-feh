@@ -2,8 +2,9 @@
 //! Core domain types for rust-feh (clean, independent of GUI).
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FileStatus {
@@ -342,11 +343,38 @@ impl Default for ActionPrefs {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DuplicateScanPhase {
+    #[default]
+    Metadata,
+    Prefix,
+    Contents,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum DuplicateScanOutcome {
+    #[default]
+    Completed,
+    Cancelled,
+    Failed(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DuplicateScanProgress {
+    pub phase: DuplicateScanPhase,
+    pub checked_files: usize,
+    pub total_files: usize,
+    pub bytes_read: u64,
+    pub groups_found: usize,
+    pub skipped_files: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DuplicateGroup {
     pub byte_len: u64,
     pub members: Vec<PathBuf>,
     pub keep: HashSet<PathBuf>,
+    pub recorded_modified: HashMap<PathBuf, SystemTime>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -355,15 +383,16 @@ pub struct DuplicateScanSummary {
     pub checked_files: usize,
     pub groups: Vec<DuplicateGroup>,
     pub warnings: Vec<String>,
-    pub cancelled: bool,
+    pub outcome: DuplicateScanOutcome,
+    pub bytes_read: u64,
+    pub skipped_files: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DuplicateScanMsg {
     Progress {
         generation: u64,
-        checked_files: usize,
-        total_files: usize,
+        progress: DuplicateScanProgress,
     },
     Complete {
         generation: u64,
@@ -461,11 +490,27 @@ mod tests {
             byte_len: 1024,
             members: vec![PathBuf::from("/tmp/a.jpg"), PathBuf::from("/tmp/b.jpg")],
             keep,
+            ..Default::default()
         };
         let cloned = group.clone();
         assert_eq!(group, cloned);
         assert_eq_impl(&group);
         assert!(!format!("{group:?}").is_empty());
+        assert!(DuplicateGroup::default().recorded_modified.is_empty());
+    }
+
+    #[test]
+    fn duplicate_scan_outcomes_are_distinct_and_default_is_completed() {
+        assert_eq!(DuplicateScanOutcome::default(), DuplicateScanOutcome::Completed);
+        assert_ne!(DuplicateScanOutcome::Completed, DuplicateScanOutcome::Cancelled);
+        assert_ne!(
+            DuplicateScanOutcome::Completed,
+            DuplicateScanOutcome::Failed("err".to_string())
+        );
+        assert_ne!(
+            DuplicateScanOutcome::Cancelled,
+            DuplicateScanOutcome::Failed("err".to_string())
+        );
     }
 
     #[test]
@@ -475,14 +520,18 @@ mod tests {
         assert_eq!(default_summary.checked_files, 0);
         assert!(default_summary.groups.is_empty());
         assert!(default_summary.warnings.is_empty());
-        assert!(!default_summary.cancelled);
+        assert_eq!(default_summary.outcome, DuplicateScanOutcome::Completed);
+        assert_eq!(default_summary.bytes_read, 0);
+        assert_eq!(default_summary.skipped_files, 0);
 
         let summary = DuplicateScanSummary {
             total_candidates: 4,
             checked_files: 4,
             groups: Vec::new(),
             warnings: vec!["skipped".to_string()],
-            cancelled: true,
+            outcome: DuplicateScanOutcome::Cancelled,
+            bytes_read: 4096,
+            skipped_files: 1,
         };
         let cloned = summary.clone();
         assert_eq!(summary, cloned);
@@ -495,15 +544,25 @@ mod tests {
     fn duplicate_scan_msg_variants_construct_and_match() {
         let progress = DuplicateScanMsg::Progress {
             generation: 7,
-            checked_files: 2,
-            total_files: 5,
+            progress: DuplicateScanProgress {
+                phase: DuplicateScanPhase::Metadata,
+                checked_files: 2,
+                total_files: 5,
+                bytes_read: 0,
+                groups_found: 0,
+                skipped_files: 0,
+            },
         };
         assert!(matches!(
             progress,
             DuplicateScanMsg::Progress {
                 generation: 7,
-                checked_files: 2,
-                total_files: 5
+                progress: DuplicateScanProgress {
+                    phase: DuplicateScanPhase::Metadata,
+                    checked_files: 2,
+                    total_files: 5,
+                    ..
+                }
             }
         ));
 

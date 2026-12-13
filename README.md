@@ -209,11 +209,19 @@ Then you can run `./rust-feh` from the root.
 
 Open a folder, wait for it to finish loading, then click **Scan for exact duplicates** next to **Open folder** in the main window. The scan checks the loaded images for byte-identical files and opens the Duplicates results window. You can reopen the results from **Tools → Duplicates…**. The scan uses Rust’s standard library and runs on demand.
 
+During a scan, the Duplicates window and Session status show three monotonic phases in order. The phases check file metadata, compare file starts, and compare file contents. Progress also shows bytes read, groups found, skipped files, elapsed time, and time since the last completed read.
+
+When a scan ends, the app logs one outcome to the Activity log: completed, cancelled, or failed. A scan fails if the worker stops or if the open folder changes during the scan.
+
+Click `Cancel` to stop an active scan. The status changes to `Cancelling after the current read…`. You cannot start a new scan until the current read finishes. If the time since the last completed read keeps growing on an unresponsive share, restart `rust-feh`.
+
 When groups appear, toggle `Duplicates only` in the browser bar to filter the workspace. This toggle works in both Flat list and Folder tree views.
 
 Click a duplicate candidate row to select that image in the right Preview, which shows its pixel dimensions after decode. Click **Open group in feh** to check one group at full resolution in a standalone `feh --filelist` window.
 
 Mark each copy to retain with `Keep`, then click `Move to quarantine` to move the extra copies to the displayed destination. The default is `duplicates/` inside the open folder. To save a different destination or restore the default, use **Tools → Quarantine settings**. At least one file per group stays marked `Keep`. Quarantine moves are collision-safe and verify copied byte lengths.
+
+Before `Move to quarantine` creates the quarantine folder, the app rechecks each group member. It checks regular-file status, size, and modification time against the scan record. If only the modification time changed, the app compares file bytes again so touched identical files still move. If external changes rewrote or replaced a file, the app skips it or blocks the group with a warning.
 
 Further work is possible in areas such as thumbnail grid, richer tools, or config, but no specific features are committed.
 

@@ -1,3 +1,20 @@
+## [2026-12-05] - Duplicate scan progress, truthful cancel, and stale-file recheck
+
+Feature 021 improves duplicate scan progress, cancellation behavior, outcome logging, and pre-quarantine safety checks.
+
+### Added
+
+- Added three monotonic scan phases in Duplicates and Session status: checking file metadata, comparing file starts, and comparing file contents.
+- Added live scan counters for bytes read, groups found, skipped files, elapsed time, and time since the last completed read.
+- Added single-entry Activity log reporting for each scan outcome: completed, cancelled, or failed, including worker stop or folder changes.
+- Added a pre-quarantine recheck of regular-file status, size, and modification time before the app creates the quarantine folder.
+
+### Changed
+
+- Changed `Cancel` to show `Cancelling after the current read…` and block new scans until the current read finishes.
+- Updated `Move to quarantine` to re-compare bytes when only modification time changes so touched identical files still move.
+- Updated `Move to quarantine` to skip rewritten or replaced files, or block the affected group with a warning.
+
 ## [2026-11-26] - Exact duplicate detection and safe quarantine
 
 Feature 020 adds exact byte-duplicate detection and safe quarantine moves.

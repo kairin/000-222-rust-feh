@@ -203,7 +203,7 @@ Render top/bottom/side panels before CentralPanel. Preserve bounded list height,
 | D2 | Visible Open folder/navigation/filter controls; extra menus are optional. |
 | D3 | Resizable preview with usability-based narrow fallback; no fixed 800px rule or persisted split. |
 | D4 | Remove Details drawer after every existing capability is mapped to a reachable control. |
-| D5 | No thumbnails, metadata sort, full settings or Recent folders. |
+| D5 | ~~No thumbnails,~~ metadata sort, full settings or Recent folders. **Partially superseded on 2026-12-04:** [feature 023](../specs/023-thumbnail-gallery/spec.md) authorizes thumbnails strictly as a virtualized, lazily decoded, memory-bounded (about 64 MB) and local-cache-bounded (at most 2 GB, never written to a NAS) third browser view mode. Metadata sort, full settings, and Recent folders remain excluded. |
 | D6 | Preserve current sort modes and navigation. New header sorting, shortcut suite and breadcrumb enhancement are optional deferred work. |
 | D7 | Feature 019 records this authorized implementation; update active pointers together. |
 | D8 | Operation-specific target capability; inventory labels must not promise decode readiness. |
@@ -233,6 +233,15 @@ Feature `020-duplicate-detection` merged in [PR #194](https://github.com/kairin/
 | D13 | Click a candidate row to select the image in Preview with decoded dimensions. Launch a standalone `feh --filelist` window via `Open group in feh`. Move extras sequentially with collision-safe `plan_loss_proof_move` and `execute_move_plan` to `<current_dir>/duplicates` or a chosen folder. Keep at least one `Keep` file per group, and delete zero files. |
 
 The [duplicate scan progress follow-up](../specs/020-duplicate-detection/validation-results.md#duplicate-scan-progress-follow-up) records the toolbar scan action and quarantine settings, along with pending changes for content progress, scan history, and pause and cancellation. The [exact MP4 duplicate follow-up](../specs/020-duplicate-detection/validation-results.md#exact-mp4-duplicate-follow-up) records the option to include MP4 files in the next implementation.
+
+### Planned Features (021–024)
+
+The approved roadmap after feature 020 builds in this order, preserving invariants `K1`–`K10` (with `K6` extended by about 64 MB in gallery mode, confirmed by measurement during feature 023 planning):
+
+1. **021 (`specs/021-dup-scan-progress`)**: Two-pass monotonic duplicate scan progress, truthful cancel, explicit outcomes, and fail-closed stale-file recheck before quarantine.
+2. **022 (`specs/022-region-redact-editor`)**: In-app drag-rectangle region editor for solid cover ("redact"), size-scaled mosaic, and blur; saves metadata-free new copies without touching originals; supports repeat-last-regions.
+3. **023 (`specs/023-thumbnail-gallery`)**: Virtualized, lazily decoded, bounded thumbnail grid as a third browser view mode (partially superseding `D5`), plus a shared browser marked set with safe background batch actions.
+4. **024 (`specs/024-viewer-action-menu`)**: Right-click action menu (P1, with deterministic Wayland fallback) and fixed number keys 1–9 (P2, with configurable presets) inside `feh` viewer sessions, executed safely by the running app.
 
 ---
 

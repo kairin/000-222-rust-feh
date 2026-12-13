@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Directory scanner (walkdir-based, with streaming scan support).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, File, Metadata};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::os::fd::OwnedFd;
@@ -10,10 +10,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant, SystemTime};
 use walkdir::WalkDir;
 
 use crate::types::{
-    DuplicateGroup, DuplicateScanMsg, DuplicateScanSummary, FileStatus, ImageEntry, ScanInventory,
+    DuplicateGroup, DuplicateScanMsg, DuplicateScanOutcome, DuplicateScanPhase,
+    DuplicateScanProgress, DuplicateScanSummary, FileStatus, ImageEntry, ScanInventory,
 };
 
 pub const MAGICK_IDENTIFY_CAP: usize = 500;
@@ -382,14 +384,22 @@ fn build_duplicate_group(
     byte_len: u64,
     inode_classes: Vec<Vec<PathBuf>>,
     current_dir: Option<&Path>,
+    recorded_all: &HashMap<PathBuf, SystemTime>,
 ) -> DuplicateGroup {
     let mut members: Vec<PathBuf> = inode_classes.into_iter().flatten().collect();
     members.sort();
     let keep = pick_default_keep(&members, current_dir);
+    let mut recorded_modified = HashMap::new();
+    for member in &members {
+        if let Some(&modified) = recorded_all.get(member) {
+            recorded_modified.insert(member.clone(), modified);
+        }
+    }
     DuplicateGroup {
         byte_len,
         members,
         keep,
+        recorded_modified,
     }
 }
 
@@ -397,10 +407,10 @@ fn finish_duplicate_scan(
     mut summary: DuplicateScanSummary,
     generation: u64,
     tx: &mpsc::Sender<DuplicateScanMsg>,
-    cancelled: bool,
+    outcome: DuplicateScanOutcome,
 ) -> DuplicateScanSummary {
-    if cancelled {
-        summary.cancelled = true;
+    summary.outcome = outcome;
+    if summary.outcome != DuplicateScanOutcome::Completed {
         summary.groups.clear();
     } else {
         summary
@@ -437,31 +447,85 @@ fn read_chunk_at(path: &Path, offset: u64, max_len: usize) -> io::Result<Vec<u8>
     Ok(buf)
 }
 
+pub(crate) type ChunkReader<'a> = dyn Fn(&Path, u64, usize) -> io::Result<Vec<u8>> + 'a;
+
+struct DuplicateCompareCtx<'a> {
+    generation: u64,
+    cancel: &'a AtomicBool,
+    tx: &'a mpsc::Sender<DuplicateScanMsg>,
+    reader: &'a ChunkReader<'a>,
+    current_dir: Option<&'a Path>,
+    recorded_all: &'a HashMap<PathBuf, SystemTime>,
+    last_send: Instant,
+}
+
+fn send_duplicate_progress(
+    tx: &mpsc::Sender<DuplicateScanMsg>,
+    generation: u64,
+    phase: DuplicateScanPhase,
+    summary: &DuplicateScanSummary,
+) {
+    let _ = tx.send(DuplicateScanMsg::Progress {
+        generation,
+        progress: DuplicateScanProgress {
+            phase,
+            checked_files: summary.checked_files,
+            total_files: summary.total_candidates,
+            bytes_read: summary.bytes_read,
+            groups_found: summary.groups.len(),
+            skipped_files: summary.skipped_files,
+        },
+    });
+}
+
 fn partition_by_chunk(
     inode_classes: Vec<Vec<PathBuf>>,
     offset: u64,
     chunk_size: usize,
-    cancel: &AtomicBool,
-    warnings: &mut Vec<String>,
+    phase: DuplicateScanPhase,
+    summary: &mut DuplicateScanSummary,
+    ctx: &mut DuplicateCompareCtx<'_>,
 ) -> Result<Vec<Vec<Vec<PathBuf>>>, ()> {
     let mut sub_buckets: BTreeMap<Vec<u8>, Vec<Vec<PathBuf>>> = BTreeMap::new();
     for paths in inode_classes {
-        if cancel.load(Ordering::Relaxed) {
+        if ctx.cancel.load(Ordering::Relaxed) {
             return Err(());
         }
-        match read_chunk_at(&paths[0], offset, chunk_size) {
+        match (ctx.reader)(&paths[0], offset, chunk_size) {
             Ok(chunk) if chunk.len() == chunk_size => {
+                summary.bytes_read += chunk.len() as u64;
                 sub_buckets.entry(chunk).or_default().push(paths);
             }
-            Ok(_) => warnings.push(format!(
-                "Duplicate scan skip: {} (unexpected EOF)",
-                paths[0].display()
-            )),
-            Err(e) => warnings.push(format!("Duplicate scan skip: {} ({e})", paths[0].display())),
+            Ok(chunk) => {
+                summary.bytes_read += chunk.len() as u64;
+                summary.skipped_files += paths.len();
+                summary.warnings.push(format!(
+                    "Duplicate scan skip: {} (unexpected EOF)",
+                    paths[0].display()
+                ));
+            }
+            Err(e) => {
+                summary.skipped_files += paths.len();
+                summary
+                    .warnings
+                    .push(format!("Duplicate scan skip: {} ({e})", paths[0].display()));
+            }
+        }
+        if ctx.cancel.load(Ordering::Relaxed) {
+            return Err(());
+        }
+        if ctx.last_send.elapsed() >= Duration::from_millis(100) {
+            send_duplicate_progress(ctx.tx, ctx.generation, phase, summary);
+            ctx.last_send = Instant::now();
         }
     }
     Ok(sub_buckets.into_values().collect())
 }
+
+type StageABuckets = (
+    BTreeMap<u64, BTreeMap<InodeKey, Vec<PathBuf>>>,
+    HashMap<PathBuf, SystemTime>,
+);
 
 fn collect_stage_a_buckets(
     candidates: &[PathBuf],
@@ -469,8 +533,9 @@ fn collect_stage_a_buckets(
     cancel: &AtomicBool,
     tx: &mpsc::Sender<DuplicateScanMsg>,
     summary: &mut DuplicateScanSummary,
-) -> Result<BTreeMap<u64, BTreeMap<InodeKey, Vec<PathBuf>>>, ()> {
+) -> Result<StageABuckets, ()> {
     let mut size_buckets: BTreeMap<u64, BTreeMap<InodeKey, Vec<PathBuf>>> = BTreeMap::new();
+    let mut recorded_all: HashMap<PathBuf, SystemTime> = HashMap::new();
     let mut seq = 0u64;
     for path in candidates {
         if cancel.load(Ordering::Relaxed) {
@@ -478,6 +543,9 @@ fn collect_stage_a_buckets(
         }
         match fs::symlink_metadata(path) {
             Ok(meta) if meta.file_type().is_file() => {
+                if let Ok(modified) = meta.modified() {
+                    recorded_all.insert(path.clone(), modified);
+                }
                 let key = inode_key(&meta, &mut seq);
                 size_buckets
                     .entry(meta.len())
@@ -487,55 +555,72 @@ fn collect_stage_a_buckets(
                     .push(path.clone());
             }
             Ok(_) => {}
-            Err(e) => summary
-                .warnings
-                .push(format!("Duplicate scan skip: {} ({e})", path.display())),
+            Err(e) => {
+                summary.skipped_files += 1;
+                summary
+                    .warnings
+                    .push(format!("Duplicate scan skip: {} ({e})", path.display()));
+            }
         }
         summary.checked_files += 1;
         if summary.checked_files.is_multiple_of(DUP_PROGRESS_EVERY)
             || summary.checked_files == summary.total_candidates
         {
-            let _ = tx.send(DuplicateScanMsg::Progress {
-                generation,
-                checked_files: summary.checked_files,
-                total_files: summary.total_candidates,
-            });
+            send_duplicate_progress(tx, generation, DuplicateScanPhase::Metadata, summary);
         }
     }
-    Ok(size_buckets)
+    Ok((size_buckets, recorded_all))
+}
+
+fn classify_sub_bucket(
+    byte_len: u64,
+    next_offset: u64,
+    sub: Vec<Vec<PathBuf>>,
+    summary: &mut DuplicateScanSummary,
+    ctx: &DuplicateCompareCtx<'_>,
+) -> Option<Vec<Vec<PathBuf>>> {
+    let count: usize = sub.iter().map(Vec::len).sum();
+    if count < 2 {
+        return None;
+    }
+    if sub.len() == 1 || next_offset >= byte_len {
+        summary.groups.push(build_duplicate_group(
+            byte_len,
+            sub,
+            ctx.current_dir,
+            ctx.recorded_all,
+        ));
+        return None;
+    }
+    Some(sub)
 }
 
 fn refine_bucket_from_offset(
     byte_len: u64,
+    start_offset: u64,
     initial: Vec<Vec<PathBuf>>,
-    current_dir: Option<&Path>,
-    cancel: &AtomicBool,
     summary: &mut DuplicateScanSummary,
+    ctx: &mut DuplicateCompareCtx<'_>,
 ) -> Result<(), ()> {
     let mut pending = vec![initial];
-    let mut offset = 0u64;
+    let mut offset = start_offset;
     while offset < byte_len && !pending.is_empty() {
-        let max_chunk = if offset == 0 {
-            DUP_PREFIX_BYTES
-        } else {
-            DUP_CHUNK_BYTES
-        };
-        let chunk_size = max_chunk.min((byte_len - offset) as usize);
+        let chunk_size = DUP_CHUNK_BYTES.min((byte_len - offset) as usize);
         let next_offset = offset + chunk_size as u64;
         let mut next_pending = Vec::new();
         for class in pending {
-            for sub in partition_by_chunk(class, offset, chunk_size, cancel, &mut summary.warnings)?
-            {
-                let count: usize = sub.iter().map(Vec::len).sum();
-                if count < 2 {
-                    continue;
-                }
-                if sub.len() == 1 || next_offset >= byte_len {
-                    summary
-                        .groups
-                        .push(build_duplicate_group(byte_len, sub, current_dir));
-                } else {
-                    next_pending.push(sub);
+            for sub in partition_by_chunk(
+                class,
+                offset,
+                chunk_size,
+                DuplicateScanPhase::Contents,
+                summary,
+                ctx,
+            )? {
+                if let Some(deferred) =
+                    classify_sub_bucket(byte_len, next_offset, sub, summary, ctx)
+                {
+                    next_pending.push(deferred);
                 }
             }
         }
@@ -553,19 +638,39 @@ pub fn find_exact_duplicates_streaming(
     cancel: &AtomicBool,
     tx: &mpsc::Sender<DuplicateScanMsg>,
 ) -> DuplicateScanSummary {
+    find_exact_duplicates_with(
+        candidates,
+        current_dir,
+        generation,
+        cancel,
+        tx,
+        &read_chunk_at,
+    )
+}
+
+pub(crate) fn find_exact_duplicates_with(
+    candidates: &[PathBuf],
+    current_dir: Option<&Path>,
+    generation: u64,
+    cancel: &AtomicBool,
+    tx: &mpsc::Sender<DuplicateScanMsg>,
+    reader: &ChunkReader<'_>,
+) -> DuplicateScanSummary {
     let filtered = filter_duplicate_candidates(candidates, current_dir);
     let mut summary = DuplicateScanSummary {
         total_candidates: filtered.len(),
         ..Default::default()
     };
     if cancel.load(Ordering::Relaxed) {
-        return finish_duplicate_scan(summary, generation, tx, true);
+        return finish_duplicate_scan(summary, generation, tx, DuplicateScanOutcome::Cancelled);
     }
-    let Ok(size_buckets) =
+    let Ok((size_buckets, recorded_all)) =
         collect_stage_a_buckets(&filtered, generation, cancel, tx, &mut summary)
     else {
-        return finish_duplicate_scan(summary, generation, tx, true);
+        return finish_duplicate_scan(summary, generation, tx, DuplicateScanOutcome::Cancelled);
     };
+
+    let mut buckets_to_compare: Vec<(u64, Vec<Vec<PathBuf>>)> = Vec::new();
     for (byte_len, inode_map) in size_buckets {
         let inode_classes: Vec<Vec<PathBuf>> = inode_map.into_values().collect();
         let total_paths: usize = inode_classes.iter().map(Vec::len).sum();
@@ -573,18 +678,83 @@ pub fn find_exact_duplicates_streaming(
             continue;
         }
         if byte_len == 0 || inode_classes.len() == 1 {
-            summary
-                .groups
-                .push(build_duplicate_group(byte_len, inode_classes, current_dir));
+            summary.groups.push(build_duplicate_group(
+                byte_len,
+                inode_classes,
+                current_dir,
+                &recorded_all,
+            ));
             continue;
         }
-        if refine_bucket_from_offset(byte_len, inode_classes, current_dir, cancel, &mut summary)
-            .is_err()
-        {
-            return finish_duplicate_scan(summary, generation, tx, true);
+        buckets_to_compare.push((byte_len, inode_classes));
+    }
+
+    let mut ctx = DuplicateCompareCtx {
+        generation,
+        cancel,
+        tx,
+        reader,
+        current_dir,
+        recorded_all: &recorded_all,
+        last_send: Instant::now(),
+    };
+
+    let mut survivors: Vec<(u64, u64, Vec<Vec<PathBuf>>)> = Vec::new();
+    if !buckets_to_compare.is_empty() {
+        send_duplicate_progress(tx, generation, DuplicateScanPhase::Prefix, &summary);
+        ctx.last_send = Instant::now();
+        for (byte_len, inode_classes) in buckets_to_compare {
+            let chunk_size = DUP_PREFIX_BYTES.min(byte_len as usize);
+            let next_offset = chunk_size as u64;
+            let Ok(subs) = partition_by_chunk(
+                inode_classes,
+                0,
+                chunk_size,
+                DuplicateScanPhase::Prefix,
+                &mut summary,
+                &mut ctx,
+            ) else {
+                return finish_duplicate_scan(
+                    summary,
+                    generation,
+                    tx,
+                    DuplicateScanOutcome::Cancelled,
+                );
+            };
+            for sub in subs {
+                if let Some(deferred) =
+                    classify_sub_bucket(byte_len, next_offset, sub, &mut summary, &ctx)
+                {
+                    survivors.push((byte_len, next_offset, deferred));
+                }
+            }
         }
     }
-    finish_duplicate_scan(summary, generation, tx, false)
+
+    if !survivors.is_empty() {
+        send_duplicate_progress(tx, generation, DuplicateScanPhase::Contents, &summary);
+        ctx.last_send = Instant::now();
+        for (byte_len, start_offset, initial_sub) in survivors {
+            if refine_bucket_from_offset(
+                byte_len,
+                start_offset,
+                initial_sub,
+                &mut summary,
+                &mut ctx,
+            )
+            .is_err()
+            {
+                return finish_duplicate_scan(
+                    summary,
+                    generation,
+                    tx,
+                    DuplicateScanOutcome::Cancelled,
+                );
+            }
+        }
+    }
+
+    finish_duplicate_scan(summary, generation, tx, DuplicateScanOutcome::Completed)
 }
 
 #[cfg(test)]

@@ -40,7 +40,7 @@ One line per event, once per scan (FR-012):
 | Phase change | `Duplicate scan: checking file metadata` / `Duplicate scan: comparing file starts` / `Duplicate scan: comparing file contents` |
 | Outcome | The finished status text from the table above |
 
-A phase line is written the first time the app sees that phase in a scan. Later returns to the same phase write nothing.
+A phase line is written once when the scan enters that phase. Because comparison runs in two whole-folder passes, the phase moves forward only (`Metadata` → `Prefix` → `Contents`).
 
 ## Quarantine warnings
 
