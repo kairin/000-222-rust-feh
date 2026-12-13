@@ -8,7 +8,8 @@ use rust_feh::scanner::{find_exact_duplicates_streaming, scan_images_streaming, 
 use rust_feh::tool_caps::{feh_spawn_unavailable, DepKind, FormatRoute, ToolCapabilities};
 use rust_feh::types::{
     ActionKind, ActionOutcome, ActionPrefs, ActionResult, AssetStatus, CacheConfig, ContextAction,
-    DuplicateGroup, DuplicateScanMsg, DuplicateScanSummary, FehLaunchEntry, FehLaunchList,
+    DuplicateGroup, DuplicateScanMsg, DuplicateScanPhase, DuplicateScanProgress,
+    DuplicateScanSummary, FehLaunchEntry, FehLaunchList,
     Filter, FitMode, ImageEntry, ImageOperation, ListViewMode, OutputPolicy, PreparedFastSet,
     ProcessedResult, QuarantineMode, ScanInventory, SortMode, StageState, WindowPreferences,
     WindowSizePreset,
@@ -17,8 +18,9 @@ use rust_feh::ui_logic::{
     action_prefs_path, active_duplicate_path_set, add_or_update_asset_in_inventory,
     apply_converted_detection_cancellable, apply_rename_pairs, build_entry_filelist,
     clamp_window_size, cleanup_stale_handoffs, collision_suffixed_path, compute_output_path,
-    copy_image_to_clipboard, crop_preview_pixels, default_tree_expanded,
-    duplicate_group_spawn_command, entry_is_launchable, execute_move_plan, expand_rename_pattern,
+    copy_image_to_clipboard, crop_preview_pixels, decide_duplicate_scan_end,
+    default_tree_expanded, duplicate_group_spawn_command, duplicate_scan_phase_log_line,
+    duplicate_scan_status_line, entry_is_launchable, execute_move_plan, expand_rename_pattern,
     feh_duplicate_temp_path, feh_entry_filelist_path, feh_filelist_temp_path, feh_missing_status,
     feh_not_installed_launch_status, file_name_display, file_status_label,
     finalize_scan_entries_fast, folder_line_suffix, folder_tree_display_name,
@@ -32,7 +34,8 @@ use rust_feh::ui_logic::{
     sort_mode_label, spawn_job, toggle_group_keep, tree_visible_rows_with_duplicates,
     validate_handoff, viewer_profile_dir, viewer_spawn_command,
     process_actions_enabled_for_selection, stage_preview_status, window_preset_dimensions, window_preset_label, write_feh_filelist,
-    write_feh_filelist_to, DetachedWindow, EntryLaunchState, InspectorSection, JobMsg,
+    write_feh_filelist_to, DetachedWindow, DuplicateScanJobState, DuplicateScanStatusView,
+    EntryLaunchState, InspectorSection, JobMsg,
     PanelContext, PanelPin, TreeRow, TreeRowKind, FEH_VIEWER_GEOMETRY, FEH_VIEWER_ZOOM,
     WINDOW_MAX_RESIZABLE, WINDOW_MIN_RESIZABLE,
 };
@@ -43,6 +46,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Once};
 use std::thread;
+use std::time::Instant;
 
 static STARTUP_NOTICE: Once = Once::new();
 
@@ -228,8 +232,12 @@ struct ActiveDuplicateJob {
     target_revision: u64,
     rx: Receiver<DuplicateScanMsg>,
     cancel: Arc<AtomicBool>,
-    checked_files: usize,
-    total_files: usize,
+    progress: DuplicateScanProgress,
+    started_at: Instant,
+    last_progress_at: Instant,
+    cancelling: bool,
+    detached: bool,
+    logged_phase: Option<DuplicateScanPhase>,
 }
 
 #[derive(Default)]
@@ -1171,28 +1179,42 @@ impl RustFehApp {
         }
     }
 
+    fn duplicate_scan_status_text(&self) -> Option<String> {
+        let job = self.duplicates.job.as_ref().filter(|j| !j.detached)?;
+        let now = Instant::now();
+        let state = if job.cancelling {
+            DuplicateScanJobState::Cancelling
+        } else {
+            DuplicateScanJobState::Running(job.progress.phase)
+        };
+        let view = DuplicateScanStatusView {
+            state,
+            progress: job.progress,
+            elapsed: now.saturating_duration_since(job.started_at),
+            since_last_read: now.saturating_duration_since(job.last_progress_at),
+        };
+        Some(duplicate_scan_status_line(&view))
+    }
+
     fn render_duplicates_body(&mut self, ui: &mut egui::Ui) {
         if let Some(source) = self.current_dir.as_deref() {
             ui.label(format!("Scan source: {}", source.display()));
         }
-        ui.horizontal(|ui| {
-            if let Some((checked, total)) = self
+        let scan_status = self.duplicate_scan_status_text();
+        if let Some(text) = &scan_status {
+            let show_cancel = self
                 .duplicates
                 .job
                 .as_ref()
-                .map(|j| (j.checked_files, j.total_files))
-            {
+                .is_some_and(|j| !j.cancelling && !j.detached);
+            ui.horizontal(|ui| {
                 ui.spinner();
-                if checked < total {
-                    ui.label(format!("Checking file metadata: {checked} / {total}…"));
-                } else {
-                    ui.label("Comparing file contents…");
-                }
-                if ui.button("Cancel").clicked() {
+                ui.label(text);
+                if show_cancel && ui.button("Cancel").clicked() {
                     self.cancel_duplicate_scan();
                 }
-            }
-        });
+            });
+        }
         if self.duplicates.results_revision == Some(self.images_revision) {
             if !self.active_duplicate_groups().is_empty() {
                 if let Some(cur) = self.current_dir.as_deref() {
@@ -1201,7 +1223,7 @@ impl RustFehApp {
                 }
             }
             self.render_duplicate_results(ui);
-        } else if self.duplicates.job.is_none() {
+        } else if scan_status.is_none() {
             ui.small("Use Scan for exact duplicates in the main window.");
         }
     }
@@ -2301,6 +2323,40 @@ impl RustFehApp {
         }
     }
 
+    fn apply_quarantine_moves(
+        &mut self,
+        moved_sources: &HashSet<PathBuf>,
+        dest_dir: &Path,
+        skipped_count: usize,
+    ) {
+        if !moved_sources.is_empty() {
+            prune_duplicate_groups_after_moves(
+                &mut self.duplicates.groups,
+                moved_sources,
+                self.current_dir.as_deref(),
+            );
+            self.duplicates.results_revision = Some(self.images_revision);
+            if self.duplicates.groups.is_empty() {
+                self.duplicates.duplicates_only = false;
+            }
+            *self.list_index_cache.get_mut() = None;
+            self.tree_rows_cache_key = None;
+        }
+        if skipped_count > 0 {
+            self.status = format!(
+                "Quarantine: {} moved, {skipped_count} skipped or blocked (see Activity log)",
+                moved_sources.len()
+            );
+        } else if !moved_sources.is_empty() {
+            self.status = format!(
+                "Moved {} duplicate(s) to {} ({} group(s) remaining)",
+                moved_sources.len(),
+                dest_dir.display(),
+                self.duplicates.groups.len()
+            );
+        }
+    }
+
     fn quarantine_duplicate_group(&mut self, group_idx: usize) {
         let Some(cur) = self.current_dir.clone() else {
             return;
@@ -2311,6 +2367,7 @@ impl RustFehApp {
         };
         let outcomes = quarantine_group_extras(&group, &dest_dir);
         let mut moved_sources = HashSet::new();
+        let mut skipped_count = 0usize;
         for (src, res) in outcomes {
             let outcome = match res {
                 Ok(produced) => {
@@ -2318,7 +2375,10 @@ impl RustFehApp {
                     self.advance_stage_after_move(&src);
                     Ok(Some(produced))
                 }
-                Err(reason) => Err(reason),
+                Err(reason) => {
+                    skipped_count += 1;
+                    Err(reason)
+                }
             };
             self.record_action_kind_outcome(
                 ActionKind::QuarantineDuplicate,
@@ -2327,25 +2387,7 @@ impl RustFehApp {
                 outcome,
             );
         }
-        if !moved_sources.is_empty() {
-            prune_duplicate_groups_after_moves(
-                &mut self.duplicates.groups,
-                &moved_sources,
-                self.current_dir.as_deref(),
-            );
-            self.duplicates.results_revision = Some(self.images_revision);
-            if self.duplicates.groups.is_empty() {
-                self.duplicates.duplicates_only = false;
-            }
-            *self.list_index_cache.get_mut() = None;
-            self.tree_rows_cache_key = None;
-            self.status = format!(
-                "Moved {} duplicate(s) to {} ({} group(s) remaining)",
-                moved_sources.len(),
-                dest_dir.display(),
-                self.duplicates.groups.len()
-            );
-        }
+        self.apply_quarantine_moves(&moved_sources, &dest_dir, skipped_count);
     }
 
     fn can_start_duplicate_scan(&self) -> bool {
@@ -2369,15 +2411,22 @@ impl RustFehApp {
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel_worker = cancel.clone();
         let (tx, rx) = mpsc::channel();
+        let now = Instant::now();
         self.duplicates.job = Some(ActiveDuplicateJob {
             generation,
             target_revision,
             rx,
             cancel,
-            checked_files: 0,
-            total_files,
+            progress: DuplicateScanProgress {
+                total_files,
+                ..Default::default()
+            },
+            started_at: now,
+            last_progress_at: now,
+            cancelling: false,
+            detached: false,
+            logged_phase: None,
         });
-        self.status = "Scanning for exact duplicates…".to_string();
         thread::spawn(move || {
             let _ = find_exact_duplicates_streaming(
                 &candidates,
@@ -2390,15 +2439,16 @@ impl RustFehApp {
     }
 
     fn cancel_duplicate_scan(&mut self) {
-        if let Some(job) = self.duplicates.job.take() {
+        if let Some(job) = self.duplicates.job.as_mut() {
             job.cancel.store(true, Ordering::Relaxed);
-            self.status = "Duplicate scan cancelled".to_string();
+            job.cancelling = true;
         }
     }
 
     fn cancel_and_clear_duplicates(&mut self) {
-        if let Some(job) = self.duplicates.job.take() {
+        if let Some(job) = self.duplicates.job.as_mut() {
             job.cancel.store(true, Ordering::Relaxed);
+            job.detached = true;
         }
         self.duplicates.groups.clear();
         self.duplicates.results_revision = None;
@@ -2408,32 +2458,84 @@ impl RustFehApp {
         self.tree_rows_cache_key = None;
     }
 
-    fn apply_duplicate_complete(&mut self, target_revision: u64, summary: DuplicateScanSummary) {
-        self.duplicates.job = None;
-        if summary.cancelled || target_revision != self.images_revision {
-            return;
-        }
+    fn publish_duplicate_summary(&mut self, summary: DuplicateScanSummary) {
         for w in summary.warnings {
             self.log(w);
         }
-        let group_count = summary.groups.len();
         self.duplicates.groups = summary.groups;
         self.duplicates.results_revision = Some(self.images_revision);
         self.duplicates.last_checked = Some(summary.checked_files);
         *self.list_index_cache.get_mut() = None;
         self.tree_rows_cache_key = None;
-        if group_count == 0 {
+        if self.duplicates.groups.is_empty() {
             self.duplicates.duplicates_only = false;
-            self.status = format!(
-                "No exact duplicates found ({} files checked)",
-                summary.checked_files
-            );
-        } else {
-            self.status = format!(
-                "Found {group_count} exact duplicate group(s) ({} files checked)",
-                summary.checked_files
-            );
         }
+    }
+
+    fn finish_duplicate_job(
+        &mut self,
+        job: ActiveDuplicateJob,
+        summary: Option<DuplicateScanSummary>,
+    ) {
+        let revision_matches = job.target_revision == self.images_revision;
+        let decision = decide_duplicate_scan_end(
+            summary.as_ref().map(|s| s.outcome.clone()),
+            job.cancelling,
+            job.detached,
+            revision_matches,
+        );
+        let final_progress = match &summary {
+            Some(s) => DuplicateScanProgress {
+                phase: job.progress.phase,
+                checked_files: s.checked_files,
+                total_files: s.total_candidates,
+                bytes_read: s.bytes_read,
+                groups_found: s.groups.len(),
+                skipped_files: s.skipped_files,
+            },
+            None => job.progress,
+        };
+        let now = Instant::now();
+        let view = DuplicateScanStatusView {
+            state: DuplicateScanJobState::Finished(decision.outcome.clone()),
+            progress: final_progress,
+            elapsed: now.saturating_duration_since(job.started_at),
+            since_last_read: now.saturating_duration_since(job.last_progress_at),
+        };
+        let line = duplicate_scan_status_line(&view);
+        if decision.publish_groups {
+            if let Some(s) = summary {
+                self.publish_duplicate_summary(s);
+            }
+        }
+        if decision.write_status {
+            self.status = line.clone();
+        }
+        if decision.write_log {
+            self.log(line);
+        }
+    }
+
+    fn apply_duplicate_progress(
+        &mut self,
+        job: &mut ActiveDuplicateJob,
+        progress: DuplicateScanProgress,
+    ) {
+        let progressed = progress.checked_files != job.progress.checked_files
+            || progress.total_files != job.progress.total_files
+            || progress.bytes_read != job.progress.bytes_read
+            || progress.groups_found != job.progress.groups_found
+            || progress.skipped_files != job.progress.skipped_files;
+        if progressed {
+            job.last_progress_at = Instant::now();
+        }
+        if job.logged_phase != Some(progress.phase) {
+            job.logged_phase = Some(progress.phase);
+            if !job.detached {
+                self.log(duplicate_scan_phase_log_line(progress.phase));
+            }
+        }
+        job.progress = progress;
     }
 
     fn poll_duplicate_job(&mut self, ctx: &egui::Context) {
@@ -2444,18 +2546,16 @@ impl RustFehApp {
             match job.rx.try_recv() {
                 Ok(DuplicateScanMsg::Progress {
                     generation,
-                    checked_files,
-                    total_files,
+                    progress,
                 }) if generation == job.generation => {
-                    job.checked_files = checked_files;
-                    job.total_files = total_files;
+                    self.apply_duplicate_progress(&mut job, progress);
                 }
                 Ok(DuplicateScanMsg::Progress { .. }) => {}
                 Ok(DuplicateScanMsg::Complete {
                     generation,
                     summary,
                 }) if generation == job.generation => {
-                    self.apply_duplicate_complete(job.target_revision, summary);
+                    self.finish_duplicate_job(job, Some(summary));
                     return;
                 }
                 Ok(DuplicateScanMsg::Complete { .. }) => {}
@@ -2463,7 +2563,10 @@ impl RustFehApp {
                     self.duplicates.job = Some(job);
                     break;
                 }
-                Err(mpsc::TryRecvError::Disconnected) => return,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.finish_duplicate_job(job, None);
+                    return;
+                }
             }
         }
         if self.duplicates.job.is_some() {
@@ -3034,6 +3137,22 @@ impl RustFehApp {
         });
     }
 
+    fn duplicate_scan_disabled_hint(&self) -> &'static str {
+        if self.scanning {
+            "Wait for folder loading to finish"
+        } else if let Some(job) = self.duplicates.job.as_ref() {
+            if job.detached {
+                "Waiting for the previous folder's scan to stop"
+            } else if job.cancelling {
+                "Waiting for the cancelled scan to stop"
+            } else {
+                "An exact duplicate scan is in progress"
+            }
+        } else {
+            "Open a folder with images first"
+        }
+    }
+
     fn render_duplicate_scan_button(&mut self, ui: &mut egui::Ui) {
         let button = ui.add_enabled(
             self.can_start_duplicate_scan(),
@@ -3041,12 +3160,8 @@ impl RustFehApp {
         );
         if button.clicked() {
             self.start_duplicate_scan();
-        } else if self.scanning {
-            button.on_disabled_hover_text("Wait for folder loading to finish");
-        } else if self.duplicates.job.is_some() {
-            button.on_disabled_hover_text("An exact duplicate scan is in progress");
         } else {
-            button.on_disabled_hover_text("Open a folder with images first");
+            button.on_disabled_hover_text(self.duplicate_scan_disabled_hint());
         }
     }
 
@@ -3182,7 +3297,7 @@ impl RustFehApp {
     }
 
     fn status_text_for_copy(&self) -> String {
-        if self.scanning {
+        let base = if self.scanning {
             let network = self
                 .current_dir
                 .as_ref()
@@ -3194,7 +3309,54 @@ impl RustFehApp {
             }
         } else {
             self.status.clone()
+        };
+        if let Some(scan_text) = self.duplicate_scan_status_text() {
+            if base.is_empty() {
+                scan_text
+            } else {
+                format!("{base} · {scan_text}")
+            }
+        } else {
+            base
         }
+    }
+
+    fn render_truncated_selectable_label(ui: &mut egui::Ui, text: &str) {
+        ui.add(
+            egui::Label::new(text)
+                .selectable(true)
+                .wrap_mode(egui::TextWrapMode::Truncate),
+        )
+        .on_hover_text(text);
+    }
+
+    fn render_session_status_details(
+        &self,
+        ui: &mut egui::Ui,
+        shown: usize,
+        total: usize,
+        time: f64,
+    ) {
+        ui.set_min_height(120.0);
+        ui.label(showing_count_label(shown, total));
+        if self.scanning {
+            ui.small(self.status_text_for_copy());
+        } else {
+            Self::render_truncated_selectable_label(ui, &self.status);
+        }
+        if let Some(scan_text) = self.duplicate_scan_status_text() {
+            Self::render_truncated_selectable_label(ui, &scan_text);
+        }
+        ui.add_space(8.0);
+        ui.separator();
+        ui.small("Speed / timing (rotates every 4s)");
+        let (spinner, tip) = self.rotating_operation_tip(time);
+        ui.horizontal(|ui| {
+            if !tip.is_empty() {
+                ui.monospace(spinner.to_string());
+            }
+            Self::render_truncated_selectable_label(ui, &tip);
+        });
     }
 
     /// Session status body shown in the Tools-menu session status window.
@@ -3207,12 +3369,10 @@ impl RustFehApp {
         time: f64,
     ) {
         ui.vertical(|ui| {
+            let stroke_color = ui.style().visuals.widgets.noninteractive.bg_stroke.color;
             egui::Frame::none()
                 .inner_margin(egui::Margin::symmetric(4.0, 2.0))
-                .stroke(egui::Stroke::new(
-                    1.0_f32,
-                    ui.style().visuals.widgets.noninteractive.bg_stroke.color,
-                ))
+                .stroke(egui::Stroke::new(1.0_f32, stroke_color))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         if ui.button("Copy status").clicked() {
@@ -3220,43 +3380,10 @@ impl RustFehApp {
                         }
                     });
                 });
-
             ui.add_space(6.0);
-
-            let body_h = 120.0;
             egui::Frame::group(ui.style())
                 .inner_margin(6.0)
-                .show(ui, |ui| {
-                    ui.set_min_height(body_h);
-                    ui.label(showing_count_label(shown, total));
-                    if self.scanning {
-                        ui.small(self.status_text_for_copy());
-                    } else {
-                        ui.add(
-                            egui::Label::new(&self.status)
-                                .selectable(true)
-                                .wrap_mode(egui::TextWrapMode::Truncate),
-                        )
-                        .on_hover_text(self.status.clone());
-                    }
-
-                    ui.add_space(8.0);
-                    ui.separator();
-                    ui.small("Speed / timing (rotates every 4s)");
-                    let (spinner, tip) = self.rotating_operation_tip(time);
-                    ui.horizontal(|ui| {
-                        if !tip.is_empty() {
-                            ui.monospace(spinner.to_string());
-                        }
-                        ui.add(
-                            egui::Label::new(tip.clone())
-                                .selectable(true)
-                                .wrap_mode(egui::TextWrapMode::Truncate),
-                        )
-                        .on_hover_text(tip);
-                    });
-                });
-
+                .show(ui, |ui| self.render_session_status_details(ui, shown, total, time));
             self.render_scan_inventory_banner(ui, self.current_dir.as_deref());
         });
     }

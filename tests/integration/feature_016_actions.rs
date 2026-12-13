@@ -327,9 +327,10 @@ fn actions_work_with_spaces_and_non_ascii_names() {
 }
 
 mod feature_020_duplicates {
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
     use std::fs;
     use std::path::{Path, PathBuf};
+    use std::time::{Duration, SystemTime};
 
     use rust_feh::types::{DuplicateGroup, QuarantineMode};
     use rust_feh::ui_logic::{
@@ -344,6 +345,47 @@ mod feature_020_duplicates {
         dir
     }
 
+    fn build_recorded_group(
+        dir: &Path,
+        names: &[&str],
+        bytes: &[u8],
+        keep_indices: &[usize],
+    ) -> (Vec<PathBuf>, DuplicateGroup) {
+        let mut paths = Vec::with_capacity(names.len());
+        let mut recorded_modified: HashMap<PathBuf, SystemTime> = HashMap::new();
+        for name in names {
+            let p = dir.join(name);
+            if let Some(parent) = p.parent() {
+                fs::create_dir_all(parent).unwrap();
+            }
+            fs::write(&p, bytes).unwrap();
+            let modified = fs::symlink_metadata(&p).unwrap().modified().unwrap();
+            recorded_modified.insert(p.clone(), modified);
+            paths.push(p);
+        }
+        let keep = keep_indices.iter().map(|&i| paths[i].clone()).collect();
+        let group = DuplicateGroup {
+            byte_len: bytes.len() as u64,
+            members: paths.clone(),
+            keep,
+            recorded_modified,
+        };
+        (paths, group)
+    }
+
+    fn touch_with_offset(path: &Path, offset: Duration) {
+        let orig = fs::symlink_metadata(path).unwrap().modified().unwrap();
+        let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.set_modified(orig + offset).unwrap();
+    }
+
+    fn rewrite_with_offset(path: &Path, new_bytes: &[u8], offset: Duration) {
+        let orig = fs::symlink_metadata(path).unwrap().modified().unwrap();
+        fs::write(path, new_bytes).unwrap();
+        let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.set_modified(orig + offset).unwrap();
+    }
+
     #[test]
     fn toggle_group_keep_enforces_at_least_one_keep() {
         let a = PathBuf::from("/tmp/a.jpg");
@@ -352,6 +394,7 @@ mod feature_020_duplicates {
             byte_len: 10,
             members: vec![a.clone(), b.clone()],
             keep: HashSet::from([a.clone()]),
+            ..Default::default()
         };
 
         assert!(!toggle_group_keep(&mut group, &a));
@@ -401,6 +444,7 @@ mod feature_020_duplicates {
             byte_len: bytes.len() as u64,
             members: vec![keep_path.clone(), sub1_dup.clone(), sub2_dup.clone()],
             keep: HashSet::from([keep_path.clone()]),
+            ..Default::default()
         };
 
         let results = quarantine_group_extras(&group, &dest_dir);
@@ -443,6 +487,7 @@ mod feature_020_duplicates {
             byte_len: bytes.len() as u64,
             members: vec![keep_path.clone(), sub1_dup, sub2_dup],
             keep: HashSet::from([keep_path]),
+            ..Default::default()
         };
 
         let results = quarantine_group_extras(&group, &dest_dir);
@@ -471,6 +516,7 @@ mod feature_020_duplicates {
             byte_len: bytes.len() as u64,
             members: vec![keep_path.clone(), in_dest.clone()],
             keep: HashSet::from([keep_path]),
+            ..Default::default()
         };
 
         let results = quarantine_group_extras(&group, &dest_dir);
@@ -494,6 +540,7 @@ mod feature_020_duplicates {
             byte_len: 4,
             members: vec![a.clone(), b.clone()],
             keep: HashSet::new(),
+            ..Default::default()
         };
 
         let results = quarantine_group_extras(&group, &dest_dir);
@@ -517,11 +564,13 @@ mod feature_020_duplicates {
                 byte_len: 20,
                 members: vec![a.clone(), b.clone()],
                 keep: HashSet::from([a.clone()]),
+                ..Default::default()
             },
             DuplicateGroup {
                 byte_len: 10,
                 members: vec![c.clone(), d.clone(), e.clone()],
                 keep: HashSet::from([c.clone()]),
+                ..Default::default()
             },
         ];
         let moved = HashSet::from([b, c]);
@@ -531,5 +580,337 @@ mod feature_020_duplicates {
         assert_eq!(groups[0].members, vec![d.clone(), e]);
         assert!(!groups[0].keep.is_empty());
         assert!(groups[0].keep.contains(&d));
+    }
+
+    #[test]
+    fn rewritten_same_size_extra_is_skipped_with_warning() {
+        let dir = setup_temp_dir("rewritten-extra");
+        let dest_dir = dir.join("duplicates");
+        let orig_bytes = b"identical-16byte";
+        let new_bytes = b"rewritten-16byte";
+        assert_eq!(orig_bytes.len(), new_bytes.len());
+
+        let (paths, group) =
+            build_recorded_group(&dir, &["keep.jpg", "extra.jpg"], orig_bytes, &[0]);
+        let (keep_path, extra_path) = (&paths[0], &paths[1]);
+
+        rewrite_with_offset(extra_path, new_bytes, Duration::from_secs(10));
+
+        let results = quarantine_group_extras(&group, &dest_dir);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].0, *extra_path);
+        let msg = results[0].1.as_ref().expect_err("rewritten extra must be skipped");
+        assert!(msg.starts_with("Skipped "), "got: {msg}");
+        assert!(
+            msg.ends_with(": it changed after the scan and no longer matches the kept file"),
+            "got: {msg}"
+        );
+        assert!(extra_path.is_file());
+        assert_eq!(fs::read(extra_path).unwrap(), new_bytes);
+        assert_eq!(fs::read(keep_path).unwrap(), orig_bytes);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn touched_but_identical_extra_still_moves() {
+        let dir = setup_temp_dir("touched-extra");
+        let dest_dir = dir.join("duplicates");
+        let bytes = b"identical-payload";
+
+        let (paths, group) =
+            build_recorded_group(&dir, &["keep.jpg", "extra.jpg"], bytes, &[0]);
+        let (keep_path, extra_path) = (&paths[0], &paths[1]);
+
+        touch_with_offset(extra_path, Duration::from_secs(10));
+
+        let results = quarantine_group_extras(&group, &dest_dir);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].0, *extra_path);
+        let moved_dest = results[0].1.as_ref().expect("touched identical extra should move");
+        assert_eq!(moved_dest.parent(), Some(dest_dir.as_path()));
+        assert!(!extra_path.exists());
+        assert_eq!(fs::read(moved_dest).unwrap(), bytes);
+        assert_eq!(fs::read(keep_path).unwrap(), bytes);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn changed_kept_file_that_differs_moves_nothing() {
+        let dir = setup_temp_dir("changed-keep");
+        let dest_dir = dir.join("duplicates");
+        let orig_bytes = b"identical-16byte";
+        let new_keep_bytes = b"different-16byte";
+        assert_eq!(orig_bytes.len(), new_keep_bytes.len());
+
+        let (paths, group) = build_recorded_group(
+            &dir,
+            &["keep.jpg", "extra1.jpg", "extra2.jpg"],
+            orig_bytes,
+            &[0],
+        );
+        let (keep_path, extra1_path, extra2_path) = (&paths[0], &paths[1], &paths[2]);
+
+        rewrite_with_offset(keep_path, new_keep_bytes, Duration::from_secs(10));
+
+        let results = quarantine_group_extras(&group, &dest_dir);
+        assert_eq!(results.len(), 2);
+        for (idx, expected_path) in [extra1_path, extra2_path].into_iter().enumerate() {
+            assert_eq!(results[idx].0, *expected_path);
+            let msg = results[idx]
+                .1
+                .as_ref()
+                .expect_err("changed keep must block moves");
+            assert!(msg.contains("Not moved: the kept file"), "got: {msg}");
+            assert!(
+                msg.contains("changed after the scan and the group no longer matches"),
+                "got: {msg}"
+            );
+        }
+        assert_eq!(fs::read(keep_path).unwrap(), new_keep_bytes);
+        assert_eq!(fs::read(extra1_path).unwrap(), orig_bytes);
+        assert_eq!(fs::read(extra2_path).unwrap(), orig_bytes);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn touched_kept_file_that_still_matches_moves_extras() {
+        let dir = setup_temp_dir("touched-keep");
+        let dest_dir = dir.join("duplicates");
+        let bytes = b"identical-payload";
+
+        let (paths, group) =
+            build_recorded_group(&dir, &["keep.jpg", "extra.jpg"], bytes, &[0]);
+        let (keep_path, extra_path) = (&paths[0], &paths[1]);
+
+        touch_with_offset(keep_path, Duration::from_secs(10));
+
+        let results = quarantine_group_extras(&group, &dest_dir);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].0, *extra_path);
+        let moved_dest = results[0]
+            .1
+            .as_ref()
+            .expect("touched identical keep should allow moving extras");
+        assert!(!extra_path.exists());
+        assert_eq!(fs::read(moved_dest).unwrap(), bytes);
+        assert_eq!(fs::read(keep_path).unwrap(), bytes);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_kept_file_moves_nothing() {
+        let dir = setup_temp_dir("missing-keep");
+        let dest_dir = dir.join("duplicates");
+        let bytes = b"identical-payload";
+
+        let (paths, group) =
+            build_recorded_group(&dir, &["keep.jpg", "extra.jpg"], bytes, &[0]);
+        let (keep_path, extra_path) = (&paths[0], &paths[1]);
+
+        fs::remove_file(keep_path).unwrap();
+
+        let results = quarantine_group_extras(&group, &dest_dir);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].0, *extra_path);
+        assert_eq!(
+            results[0].1,
+            Err("Not moved: the kept file no longer exists".to_string())
+        );
+        assert!(extra_path.is_file());
+        assert_eq!(fs::read(extra_path).unwrap(), bytes);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_extra_is_skipped_and_others_move() {
+        let dir = setup_temp_dir("missing-extra");
+        let dest_dir = dir.join("duplicates");
+        let bytes = b"identical-payload";
+
+        let (paths, group) = build_recorded_group(
+            &dir,
+            &["keep.jpg", "extra1.jpg", "extra2.jpg"],
+            bytes,
+            &[0],
+        );
+        let (keep_path, extra1_path, extra2_path) = (&paths[0], &paths[1], &paths[2]);
+
+        fs::remove_file(extra1_path).unwrap();
+
+        let results = quarantine_group_extras(&group, &dest_dir);
+        assert_eq!(results.len(), 2);
+
+        assert_eq!(results[0].0, *extra1_path);
+        let msg = results[0]
+            .1
+            .as_ref()
+            .expect_err("missing extra must be skipped");
+        assert!(msg.starts_with("Skipped "), "got: {msg}");
+        assert!(msg.ends_with(": it no longer exists"), "got: {msg}");
+
+        assert_eq!(results[1].0, *extra2_path);
+        let moved_dest = results[1]
+            .1
+            .as_ref()
+            .expect("remaining extra should still move");
+        assert!(!extra2_path.exists());
+        assert_eq!(fs::read(moved_dest).unwrap(), bytes);
+        assert_eq!(fs::read(keep_path).unwrap(), bytes);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn group_without_recorded_times_is_rechecked_by_bytes() {
+        let dir = setup_temp_dir("no-recorded-times");
+        let same_bytes = b"identical-16byte";
+        let diff_bytes = b"different-16byte";
+        assert_eq!(same_bytes.len(), diff_bytes.len());
+
+        let dir_ok = dir.join("all-match");
+        let dest_ok = dir_ok.join("duplicates");
+        fs::create_dir_all(&dir_ok).unwrap();
+        let keep_ok = dir_ok.join("keep.jpg");
+        let same_ok = dir_ok.join("same_extra.jpg");
+        fs::write(&keep_ok, same_bytes).unwrap();
+        fs::write(&same_ok, same_bytes).unwrap();
+
+        let group_ok = DuplicateGroup {
+            byte_len: same_bytes.len() as u64,
+            members: vec![keep_ok.clone(), same_ok.clone()],
+            keep: HashSet::from([keep_ok.clone()]),
+            recorded_modified: HashMap::new(),
+        };
+        let ok_results = quarantine_group_extras(&group_ok, &dest_ok);
+        assert_eq!(ok_results.len(), 1);
+        let moved_ok = ok_results[0].1.as_ref().expect("matching extra should move");
+        assert!(!same_ok.exists());
+        assert_eq!(fs::read(moved_ok).unwrap(), same_bytes);
+        assert_eq!(fs::read(&keep_ok).unwrap(), same_bytes);
+
+        let dir_diff = dir.join("with-diff");
+        let dest_diff = dir_diff.join("duplicates");
+        fs::create_dir_all(&dir_diff).unwrap();
+        let keep_diff = dir_diff.join("keep.jpg");
+        let same_extra = dir_diff.join("same_extra.jpg");
+        let diff_extra = dir_diff.join("diff_extra.jpg");
+        fs::write(&keep_diff, same_bytes).unwrap();
+        fs::write(&same_extra, same_bytes).unwrap();
+        fs::write(&diff_extra, diff_bytes).unwrap();
+
+        let group_diff = DuplicateGroup {
+            byte_len: same_bytes.len() as u64,
+            members: vec![keep_diff.clone(), same_extra.clone(), diff_extra.clone()],
+            keep: HashSet::from([keep_diff.clone()]),
+            recorded_modified: HashMap::new(),
+        };
+        let diff_results = quarantine_group_extras(&group_diff, &dest_diff);
+        assert_eq!(diff_results.len(), 2);
+        assert!(diff_results.iter().all(|(_, res)| res.is_err()));
+        assert!(!dest_diff.exists());
+        assert_eq!(fs::read(&keep_diff).unwrap(), same_bytes);
+        assert_eq!(fs::read(&same_extra).unwrap(), same_bytes);
+        assert_eq!(fs::read(&diff_extra).unwrap(), diff_bytes);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn extra_replaced_by_symlink_to_kept_file_is_not_moved() {
+        let dir = setup_temp_dir("symlink-extra");
+        let dest_dir = dir.join("duplicates");
+        let bytes = b"identical-payload";
+
+        let (paths, group) =
+            build_recorded_group(&dir, &["keep.jpg", "extra.jpg"], bytes, &[0]);
+        let (keep_path, extra_path) = (&paths[0], &paths[1]);
+
+        fs::remove_file(extra_path).unwrap();
+        std::os::unix::fs::symlink(keep_path, extra_path).unwrap();
+
+        let results = quarantine_group_extras(&group, &dest_dir);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].0, *extra_path);
+        let msg = results[0]
+            .1
+            .as_ref()
+            .expect_err("symlink extra must not be moved");
+        assert!(
+            msg.contains("changed after the scan and no longer matches the kept file"),
+            "got: {msg}"
+        );
+        assert!(fs::symlink_metadata(extra_path)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert!(keep_path.is_file());
+        assert_eq!(fs::read(keep_path).unwrap(), bytes);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn kept_file_replaced_by_symlink_to_extra_moves_nothing() {
+        let dir = setup_temp_dir("symlink-keep");
+        let dest_dir = dir.join("duplicates");
+        let bytes = b"identical-payload";
+
+        let (paths, group) =
+            build_recorded_group(&dir, &["keep.jpg", "extra.jpg"], bytes, &[0]);
+        let (keep_path, extra_path) = (&paths[0], &paths[1]);
+
+        fs::remove_file(keep_path).unwrap();
+        std::os::unix::fs::symlink(extra_path, keep_path).unwrap();
+
+        let results = quarantine_group_extras(&group, &dest_dir);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].0, *extra_path);
+        let msg = results[0]
+            .1
+            .as_ref()
+            .expect_err("symlink keep must block moves");
+        assert!(msg.contains("Not moved: the kept file"), "got: {msg}");
+        let extra_meta = fs::symlink_metadata(extra_path).unwrap();
+        assert!(extra_meta.file_type().is_file());
+        assert!(!extra_meta.file_type().is_symlink());
+        assert_eq!(fs::read(extra_path).unwrap(), bytes);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn blocked_group_creates_no_quarantine_folder() {
+        let dir = setup_temp_dir("blocked-no-folder");
+        let dest_dir = dir.join("never-created-quarantine");
+        let orig_bytes = b"identical-16byte";
+        let diff_bytes = b"different-16byte";
+        assert_eq!(orig_bytes.len(), diff_bytes.len());
+
+        let dir_a = dir.join("case-a");
+        let (paths_a, group_a) =
+            build_recorded_group(&dir_a, &["keep.jpg", "extra.jpg"], orig_bytes, &[0]);
+        fs::remove_file(&paths_a[0]).unwrap();
+        let res_a = quarantine_group_extras(&group_a, &dest_dir);
+        assert_eq!(res_a.len(), 1);
+        assert!(res_a[0].1.is_err());
+        assert!(!dest_dir.exists());
+
+        let dir_b = dir.join("case-b");
+        let (paths_b, group_b) =
+            build_recorded_group(&dir_b, &["keep.jpg", "extra.jpg"], orig_bytes, &[0]);
+        rewrite_with_offset(&paths_b[0], diff_bytes, Duration::from_secs(10));
+        let res_b = quarantine_group_extras(&group_b, &dest_dir);
+        assert_eq!(res_b.len(), 1);
+        assert!(res_b[0].1.is_err());
+        assert!(!dest_dir.exists());
+
+        let dir_c = dir.join("case-c");
+        let (paths_c, group_c) =
+            build_recorded_group(&dir_c, &["keep.jpg", "extra.jpg"], orig_bytes, &[0]);
+        rewrite_with_offset(&paths_c[1], diff_bytes, Duration::from_secs(10));
+        let res_c = quarantine_group_extras(&group_c, &dest_dir);
+        assert_eq!(res_c.len(), 1);
+        assert!(res_c[0].1.is_err());
+        assert!(!dest_dir.exists());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

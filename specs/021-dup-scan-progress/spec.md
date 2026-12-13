@@ -99,6 +99,7 @@ The user reviews duplicate groups some time after the scan. A file in a group wa
 - A file cannot be read during comparison. It is counted as skipped, the scan continues, and the outcome can still be completed.
 - A scan finds zero duplicate groups. The outcome is completed with zero groups, and the status says the match is exact-bytes only.
 - The user opens another folder while a cancel is pending. The new folder shows a clean state, and a new duplicate scan stays disabled until the old scan has stopped.
+- The folder's file list changes (for example, a rename or move) while a scan is running. When the scan finishes, no groups are published and the outcome is failed with the reason "the folder contents changed during the scan; scan again".
 - A file to be moved was deleted after the scan. It is skipped with a warning.
 - A file to be moved was touched after the scan but its bytes are the same as the kept file. It is re-compared and moved.
 - The kept file was touched after the scan but its bytes are the same. The group is re-compared and the move goes ahead.
@@ -113,7 +114,7 @@ The user reviews duplicate groups some time after the scan. A file in a group wa
 - **FR-003**: The status MUST NOT show a percentage or a time estimate during comparison, because the total work is not known in advance.
 - **FR-004**: The bytes-read and groups-found figures MUST never decrease during one scan.
 - **FR-005**: Every scan MUST end in exactly one outcome: completed, cancelled, or failed. The user MUST be able to tell the three apart in the status and in the Activity log.
-- **FR-006**: The failed outcome MUST cover a scan whose background work stops without reporting a result.
+- **FR-006**: The failed outcome MUST cover a scan whose background work stops without reporting a result, and a scan whose folder file list changed before the scan finished (with the reason "the folder contents changed during the scan; scan again").
 - **FR-007**: After the user cancels, the status MUST read "Cancelling after the current read…" until the scan has actually stopped. The status MUST NOT say cancelled before that.
 - **FR-008**: The app MUST accept that a read already in progress cannot be interrupted. It MUST NOT add read timeouts or watchdog threads.
 - **FR-009**: While a cancel is pending, starting a new duplicate scan MUST be disabled, and the status MUST keep showing the time since the last completed read.

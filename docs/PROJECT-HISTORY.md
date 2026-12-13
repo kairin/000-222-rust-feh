@@ -29,6 +29,7 @@ remain the evidence for shipped behavior.
 | Viewer key 1 | In a feh window opened with Open in feh, key `1` copies the shown image to `~/Pictures/picked` (#177, 2026-11-22). Uses `--action1` with `mkdir -p` and `cp -n`; never overwrites. | `viewer_spawn_command` tests in `src/ui_logic.rs`. |
 | Documentation and repo cleanup (2026-11-23) | Stale docs, images, agent files, helpers and unused code removed after a multi-architect staleness audit (#178–#193). Feature 019 marked shipped; pre-019 baseline moved to [UI-UX-BASELINE-2026-10-05.md](UI-UX-BASELINE-2026-10-05.md); root MIT LICENSE added. `archive/original-nfeh` was removed in #187 and is preserved at tag `archive-original-nfeh-final`. | [CHANGELOG](../CHANGELOG.md), 2026-11-23 entry; PRs #178–#193. |
 | 020 | The on-demand 3-stage `std` scan finds exact byte duplicates with zero new crates. Feature 020 adds `Tools -> Duplicates`, the `Duplicates only` Flat/Tree filter, and standalone `Open group in feh`. Sequential quarantine moves extra copies with collision-safe names to `duplicates/` or a chosen folder. Keep zero file deletion. | [Validation](../specs/020-duplicate-detection/validation-results.md), [Spec](../specs/020-duplicate-detection/spec.md), [Plan](../specs/020-duplicate-detection/plan.md). |
+| 021 | Feature 021 adds two-pass monotonic duplicate scan progress (`Metadata` -> `Prefix` -> `Contents`). A cancel request shows `Cancelling after the current read…` until the active read stops. Scans end with distinct `Completed`, `Cancelled`, or `Failed` outcomes. Duplicates and Session status share one live status line. A folder change detaches and isolates old-folder scans. Quarantine runs a fail-closed `symlink_metadata` and byte re-compare stale-file check before every move. | [Validation](../specs/021-dup-scan-progress/validation-results.md), [Spec](../specs/021-dup-scan-progress/spec.md), [Plan](../specs/021-dup-scan-progress/plan.md). |
 
 Related: [Historical pre-019 UI/UX baseline](UI-UX-BASELINE-2026-10-05.md) (stale line references, retired Inspector UI).
 
@@ -44,7 +45,9 @@ Related: [Historical pre-019 UI/UX baseline](UI-UX-BASELINE-2026-10-05.md) (stal
   pinned-image safety, existing window preferences and graceful missing-tool behavior.
 - Do not add thumbnails, metadata sorting, full preferences, Recent folders, full viewer
   or editor, imported GPL code, a new image backend, or a new async runtime as part of the
-  UI redesign.
+  UI redesign. On 2026-12-04, the owner authorized a bounded, lazily decoded thumbnail gallery
+  view in [feature 023](../specs/023-thumbnail-gallery/spec.md). That decision partially
+  supersedes `D5` in [UI-UX-REDESIGN.md](UI-UX-REDESIGN.md).
 - Historical 150 MB RSS is an inherited target to re-evaluate on a comparable existing
   workload. No numeric scroll threshold is retained because the historical scroll result
   was subjective.

@@ -16,19 +16,19 @@ All findings come from the current code on branch `20261126-210747-dup-scan-foll
 
 ## R3. Throttling
 
-- **Decision**: Send progress on every phase change, and otherwise at most once per 100 ms, checked after each completed read. Keep the existing every-64-files rule in stage A.
+- **Decision**: Run comparison as two whole-folder passes (`Prefix` across all size buckets, then `Contents` across surviving classes) so the phase moves forward only. Send progress once on each phase change (unthrottled), and otherwise at most once per 100 ms, checked after each completed read. Keep the existing every-64-files rule in stage A. Count every path in a skipped hard-link class and count short reads ("unexpected EOF") in `skipped_files`.
 - **Rationale**: About 481,000 files can mean millions of reads. An unbounded channel must not grow faster than the UI drains it. Phase-change messages are never throttled, so tests can rely on at least one message per comparison phase without sleeping.
 - **Alternatives considered**: One message per read (too many); a bounded channel (changes worker blocking behaviour).
 
 ## R4. Elapsed time and time since the last completed read
 
-- **Decision**: `main.rs` stores `started_at` and `last_progress_at` (`std::time::Instant`) on the job. `last_progress_at` is reset when a received progress value has a larger `bytes_read` or `checked_files`. Both durations are computed at the existing 100 ms poll and passed to the formatter.
+- **Decision**: `main.rs` stores `started_at` and `last_progress_at` (`std::time::Instant`) on the job. `last_progress_at` is reset whenever any counter in the received `DuplicateScanProgress` differs from the stored one (including `skipped_files`, so a run of read errors does not look like a stall). Both durations are computed at the existing 100 ms poll and passed to the formatter.
 - **Rationale**: A stalled read sends nothing, so only the receiver can measure the silence. The formatter stays pure because it receives durations.
 - **Alternatives considered**: Timestamps from the worker. Rejected: they stop when the worker is stuck, which is the case that matters.
 
 ## R5. Outcomes
 
-- **Decision**: `DuplicateScanOutcome { Completed, Cancelled, Failed(String) }` replaces `cancelled: bool` in `DuplicateScanSummary`. The worker sets `Completed` or `Cancelled`. `main.rs` sets `Failed` when `try_recv` returns `Disconnected` before a `Complete` message.
+- **Decision**: `DuplicateScanOutcome { Completed, Cancelled, Failed(String) }` replaces `cancelled: bool` in `DuplicateScanSummary`. One pure function in `ui_logic` decides the final outcome, group publication, status write, and log action from the worker result (or channel disconnect), `cancelling`, `detached`, and whether the file-list revision still matches. Disconnect gives `Failed("the scan stopped without reporting a result")`; `cancelling` gives `Cancelled` with no groups; `Completed` with a changed file list gives `Failed("the folder contents changed during the scan; scan again")` with no groups.
 - **Rationale**: A worker cannot report its own death. Today `Disconnected` drops the job with no status change.
 - **Alternatives considered**: Catching panics in the worker. Rejected: the release profile uses `panic=abort`, and a dropped sender covers every other early exit.
 
@@ -41,9 +41,9 @@ All findings come from the current code on branch `20261126-210747-dup-scan-foll
 
 ## R7. One status source and Activity log
 
-- **Decision**: `ui_logic::duplicate_scan_status_line(view: &DuplicateScanStatusView) -> String`. `main.rs` builds the view from the job and writes the result to `self.status` on each poll; the Duplicates panel renders the same string.
+- **Decision**: `ui_logic::duplicate_scan_status_line(view: &DuplicateScanStatusView) -> String`. One helper `duplicate_scan_status_text(&self) -> Option<String>` in `main.rs` returns the live text for an active non-detached job and `None` otherwise. Both the Duplicates panel and Session status render that helper (Session status shows it on its own line next to `self.status`). `main.rs` writes `self.status` only once at the final outcome so other status messages survive a running scan.
 - **Decision**: `main.rs` keeps `job.logged_phase` and calls `log()` once when the phase changes and once for the outcome. A detached job logs its outcome only.
-- **Rationale**: Session status already shows `self.status`, so one write serves both places.
+- **Rationale**: Rendering from one helper keeps both surfaces identical without erasing unrelated status messages on every frame.
 
 ## R8. Hung read
 
@@ -58,10 +58,12 @@ All findings come from the current code on branch `20261126-210747-dup-scan-foll
 
 ## R10. Recheck and re-compare at quarantine
 
-- **Decision**: Inside `ui_logic::quarantine_group_extras`, before any move:
-  1. Pick the reference kept file: the first member in `members` order that is in `keep` and still exists. If none exists, every extra gets an error result and nothing moves (FR-019).
-  2. If the reference kept file changed (size or modification time), each extra is compared byte for byte with it. If any extra differs, nothing in the group moves and every extra gets an error result (FR-017).
-  3. If the reference kept file did not change, an extra that changed is compared byte for byte with it. Identical: it moves. Different or missing: it gets an error result and is skipped; the others proceed (FR-016).
+- **Decision**: Inside `ui_logic::quarantine_group_extras`, before creating the quarantine folder (`create_dir_all`) or moving any file:
+  1. Stat each member with `std::fs::symlink_metadata` and require a regular file; a non-regular file (such as a symlink) counts as changed and not matching.
+  2. Pick the reference kept file: the first member in `members` order that is in `keep` and still exists as a regular file. If none exists, every extra gets an error result and nothing moves (FR-019).
+  3. Treat any `Err` from `files_identical` as "differs", except a missing extra, which gets the "no longer exists" text.
+  4. If the reference kept file changed (size or modification time), each extra is compared byte for byte with it. If any extra differs, nothing in the group moves and every extra gets an error result (FR-017).
+  5. If the reference kept file did not change, an extra that changed is compared byte for byte with it. Identical: it moves. Different or missing: it gets an error result and is skipped; the others proceed (FR-016).
 - **Rationale**: The function already returns one `Result` per extra, and `main.rs` already logs each as an `ActionOutcome`. Warnings need no new channel. `files_identical` from task T023 does the compare.
 - **Note**: A file can still change between the recheck and the move. That window is small and the move itself is byte-verified on the copy path; closing it fully is out of scope.
 

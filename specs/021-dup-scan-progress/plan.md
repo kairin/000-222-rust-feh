@@ -96,18 +96,18 @@ tests/
 
 Details and alternatives are in [research.md](research.md); types are in [data-model.md](data-model.md); exact text is in [contracts/status-text.md](contracts/status-text.md).
 
-- **Progress**: `DuplicateScanMsg::Progress` carries a `DuplicateScanProgress` value. The worker sends it on every phase change, and at most about ten times per second in between.
-- **Outcome**: `DuplicateScanSummary.cancelled: bool` becomes `outcome: DuplicateScanOutcome`. The worker reports `Completed` or `Cancelled`. `main.rs` produces `Failed` when the channel disconnects without a result.
-- **Timing**: `main.rs` keeps `started_at` and `last_progress_at` on the job and derives elapsed time and time since the last completed read at its existing 100 ms poll. The worker sends no timestamps.
+- **Progress**: `DuplicateScanMsg::Progress` carries a `DuplicateScanProgress` value. The scanner runs two whole-folder comparison passes (all prefixes, then all contents) so the phase moves forward only (`Metadata` → `Prefix` → `Contents`). The worker sends progress once on each phase change (unthrottled), and at most about ten times per second in between.
+- **Outcome**: `DuplicateScanSummary.cancelled: bool` becomes `outcome: DuplicateScanOutcome`. One pure function in `ui_logic` decides the final outcome from the worker result, `cancelling`, `detached`, and file-list revision match: disconnect gives `Failed`, a pending cancel gives `Cancelled` with no groups, and a changed file list gives `Failed("the folder contents changed during the scan; scan again")` with no groups.
+- **Timing**: `main.rs` keeps `started_at` and `last_progress_at` on the job, resets `last_progress_at` whenever any progress counter changes, and derives elapsed time and time since the last completed read at its existing 100 ms poll. The worker sends no timestamps.
 - **Cancel**: user cancel sets the flag and `cancelling = true` and keeps the job. A new scan stays disabled while any job exists. A folder change marks the job as detached, clears the shown results, and keeps the job until it stops.
-- **One status source**: `ui_logic::duplicate_scan_status_line` builds the text. The Duplicates panel and Session status both show it.
-- **Activity log**: `main.rs` logs a line when the phase it sees changes, and one line for the outcome.
-- **Recheck**: `ui_logic::quarantine_group_extras` rechecks size and modification time first, re-compares bytes only for changed files, and reports skipped or blocked files through its existing per-file result list.
+- **One status source**: `ui_logic::duplicate_scan_status_line` builds the text. One helper in `main.rs` supplies the live scan text to both the Duplicates panel and Session status (rendered as its own line next to `self.status`), and returns `None` for a detached job. `main.rs` writes `self.status` only once, at the final outcome, so other status messages are not erased during a scan.
+- **Activity log**: `main.rs` logs a line when the phase it sees changes, and one line for the outcome (including for a detached job).
+- **Recheck**: `ui_logic::quarantine_group_extras` fails closed before creating the quarantine folder: it stats each member with `symlink_metadata`, requires a regular file, rechecks size and modification time first, treats any compare error as "differs", and reports skipped or blocked files through its existing per-file result list.
 - **Test seam**: a private scanner entry point takes the chunk reader as a parameter. Production passes `read_chunk_at`. Tests pass a reader that blocks on a channel.
 
 ## Out of Scope
 
-Run history, a status command, pause and resume, recovery after restart, MP4 or video, similarity matching, read timeouts, and viewing a folder as thumbnails (in the app or through `feh`). `docs/UI-UX-REDESIGN.md` decision D5 excludes thumbnails; a `feh` thumbnail view would need its own owner decision and feature.
+Run history, a status command, pause and resume, recovery after restart, MP4 or video, similarity matching, read timeouts, moving quarantine moves off the UI thread, and viewing a folder as thumbnails. Thumbnails are specified separately in feature 023 (`specs/023-thumbnail-gallery/spec.md`), which replaces the "no thumbnails" part of `docs/UI-UX-REDESIGN.md` decision D5.
 
 ## Complexity Tracking
 

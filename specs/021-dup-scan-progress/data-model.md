@@ -10,7 +10,7 @@ All types are in memory only. Nothing is saved to disk (FR-018). Core types live
 | `Prefix` | Comparing file starts (stage B, first 4 KiB) | FR-001 |
 | `Contents` | Comparing file contents (stage C, 64 KiB chunks) | FR-001 |
 
-Order is fixed: `Metadata` → `Prefix` → `Contents`. A scan can go back from `Contents` to `Prefix` when it starts the next size bucket; the phase names what the worker is doing now.
+Order is fixed and monotonic: `Metadata` → `Prefix` → `Contents`. The scanner runs all prefix reads across size buckets before starting content reads, so the phase never goes back.
 
 ## DuplicateScanOutcome (new, `src/types.rs`)
 
@@ -18,7 +18,7 @@ Order is fixed: `Metadata` → `Prefix` → `Contents`. A scan can go back from 
 |---------|--------|---------|------|
 | `Completed` | worker | The scan ran to the end | FR-005 |
 | `Cancelled` | worker | The cancel flag stopped the scan | FR-005, FR-007 |
-| `Failed(String)` | `main.rs` | The worker stopped without reporting; the string says why | FR-005, FR-006 |
+| `Failed(String)` | `ui_logic.rs` | The worker stopped without reporting or the folder contents changed during the scan; the string says why | FR-005, FR-006 |
 
 Replaces `DuplicateScanSummary.cancelled: bool`. Default is `Completed`.
 
@@ -59,7 +59,7 @@ Rule: when `outcome` is not `Completed`, the receiver publishes no groups (FR-01
 |-------|------|------|------|
 | `progress` | `DuplicateScanProgress` | Latest value received; replaces `checked_files` and `total_files` | FR-002 |
 | `started_at` | `Instant` | Set when the scan starts | FR-002 |
-| `last_progress_at` | `Instant` | Reset when `bytes_read` or `checked_files` grows | FR-002, FR-009 |
+| `last_progress_at` | `Instant` | Reset when any counter in `progress` changes | FR-002, FR-009 |
 | `cancelling` | `bool` | True after the user cancels, until the job ends | FR-007 |
 | `detached` | `bool` | True after a folder change; the job then never writes status or groups | FR-013 |
 | `logged_phase` | `Option<DuplicateScanPhase>` | Last phase written to the Activity log | FR-012 |
@@ -79,10 +79,12 @@ Input of the pure formatter `duplicate_scan_status_line`.
 ## Job state transitions
 
 ```text
-(no job) --start scan--> Running(Metadata) --> Running(Prefix) <--> Running(Contents)
+(no job) --start scan--> Running(Metadata) --> Running(Prefix) --> Running(Contents)
 Running(*) --user cancel--> Cancelling
-Running(*) --Complete{Completed}--> Finished(Completed)  -> job removed, groups published
+Running(*) --Complete{Completed} (same revision)--> Finished(Completed)  -> job removed, groups published
+Running(*) --Complete{Completed} (changed revision)--> Finished(Failed)  -> job removed, no groups
 Running(*) or Cancelling --Complete{Cancelled}--> Finished(Cancelled) -> job removed, no groups
+Cancelling --Complete{Completed}--> Finished(Cancelled) -> job removed, no groups
 Running(*) or Cancelling --channel disconnected--> Finished(Failed) -> job removed, no groups
 Running(*) or Cancelling --folder change--> same state, detached = true, cancel flag set
 ```
